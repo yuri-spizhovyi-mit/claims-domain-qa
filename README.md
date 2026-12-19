@@ -1,0 +1,87 @@
+# claims-domain-qa
+
+**How to test a domain-driven design.** A small insurance-claims system with three bounded
+contexts, and a test suite that checks the business rules, the boundaries between contexts,
+the contracts between them, and how good its own tests are.
+
+The domain is small on purpose. The tests are the point.
+
+## Why it matters
+
+A DDD codebase keeps its value only while its model stays honest. Rules have to live in the
+aggregates, contexts have to stay apart, and messages between contexts can't change without
+anyone noticing. Ordinary UI and API tests see none of that. This suite tests at the level where
+each kind of failure happens.
+
+## The domain
+
+```
+ ┌──────────────┐   ACL (read)   ┌──────────────────────────────┐  claims.claim_approved v1  ┌──────────────┐
+ │   Policy     │ ─────────────► │            Claims            │ ─────────────────────────► │    Payout    │
+ │ limits,      │  "water" →     │ Claim aggregate:             │   JSON Schema contract     │ idempotent   │
+ │ deductible,  │  WATER_DAMAGE  │ filed → review → approved →  │                            │ per claim    │
+ │ cancellation │                │ paid  (or rejected/withdrawn)│ ◄── payment confirmation ─ │              │
+ └──────────────┘                └──────────────────────────────┘                            └──────────────┘
+                        shared kernel: Money (value object)
+```
+
+Settlement rule: **payable = min(claimed, limit) − deductible**. A claim with nothing payable is
+rejected with a reason.
+
+## What the tests cover
+
+| Technique | Where | What it shows |
+|---|---|---|
+| Given / When / Then on domain events | `tests/unit` | aggregates tested by what they record, not their fields |
+| Full state × command transition table | `tests/unit/test_claim_lifecycle.py` | all 24 pairs; refused commands change nothing |
+| Boundary tables | `tests/unit/test_settlement.py` | deductible and limit edges, to the cent |
+| Property-based testing | `tests/property` | settlement invariants for any input (Hypothesis) |
+| Stateful property testing | `tests/property/test_claim_state_machine.py` | random command sequences checked against a reference model |
+| Repository contract tests | `tests/contract` | one suite runs on the in-memory fake and on SQLite, including lost-update detection |
+| Consumer-driven contract | `tests/contract/test_published_language.py` | the producer fits the schema; the consumer accepts everything the schema allows |
+| BDD in the ubiquitous language | `tests/acceptance` | rules in the claims team's words (pytest-bdd) |
+| Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
+| Mutation testing | nightly CI | how many injected bugs the domain tests kill (mutmut) |
+
+The full strategy is in [docs/test-strategy.md](docs/test-strategy.md).
+
+## Results
+
+- **152 tests, all passing** in about 2.5 s.
+- **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
+- **Mutation score 71%** (179 of 253 killed). The surviving mutants are listed, one is a real gap, and there is a plan to reach 90% ([F-01](docs/findings.md)).
+
+## Run it
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[test]"
+
+pytest                                 # everything
+pytest tests/property                  # property-based only
+HYPOTHESIS_PROFILE=nightly pytest tests/property   # 5 000 examples per property
+lint-imports                           # architecture contracts
+mutmut run && mutmut results           # mutation testing
+```
+
+## Layout
+
+```
+src/claims_qa/
+  shared/money.py          shared kernel
+  policy/domain.py         Policy context
+  claims/domain.py         Claim aggregate, events, settlement rule
+  claims/ports.py          repository, coverage, publisher interfaces
+  claims/application.py    use cases
+  claims/adapters/         repositories (memory, SQLite), policy ACL, messaging
+  payout/                  Payout context, message consumer
+  contracts/               published-language JSON Schemas
+  bootstrap.py             composition root
+tests/  unit · property · contract · integration · acceptance · architecture
+```
+
+## How this differs from my other QA repos
+
+The others test a system from outside: UI, API, events, MCP tools, LLM agents, smart contracts.
+This one tests **the design itself**: the domain model, the boundaries between contexts, and
+the quality of the tests.

@@ -1,0 +1,80 @@
+from datetime import date
+
+import pytest
+
+from claims_qa.payout.application import PayoutService, UnsupportedMessage
+from claims_qa.payout.domain import Payout, PayoutError
+from claims_qa.policy.domain import Peril, PolicyError
+from claims_qa.shared.money import Money
+from tests.builders import a_policy, cad
+
+
+class TestPolicy:
+    def test_in_force_window_is_half_open(self):
+        p = a_policy()
+        assert not p.in_force_on(date(2025, 12, 31))
+        assert p.in_force_on(date(2026, 1, 1))
+        assert p.in_force_on(date(2026, 12, 31))
+        assert not p.in_force_on(date(2027, 1, 1))
+
+    def test_cancellation_ends_cover_from_that_day(self):
+        p = a_policy()
+        p.cancel(date(2026, 6, 1))
+        assert p.in_force_on(date(2026, 5, 31))
+        assert not p.in_force_on(date(2026, 6, 1))
+
+    def test_cannot_cancel_twice(self):
+        p = a_policy()
+        p.cancel(date(2026, 6, 1))
+        with pytest.raises(PolicyError):
+            p.cancel(date(2026, 7, 1))
+
+    def test_cancellation_must_fall_in_the_period(self):
+        with pytest.raises(PolicyError):
+            a_policy().cancel(date(2027, 2, 1))
+
+    @pytest.mark.parametrize(
+        "kw",
+        [
+            dict(starts_on=date(2026, 1, 1), ends_on=date(2026, 1, 1)),
+            dict(deductible=cad(-1)),
+            dict(limits={Peril.FIRE: cad(0)}),
+            dict(limits={Peril.FIRE: Money.of(100, "USD")}),
+        ],
+    )
+    def test_invalid_policies_cannot_exist(self, kw):
+        with pytest.raises(PolicyError):
+            a_policy(**kw)
+
+
+class TestPayout:
+    MSG = {
+        "type": "claims.claim_approved",
+        "schema_version": 1,
+        "claim_id": "C-1",
+        "policy_id": "POL-1",
+        "payable": {"amount": "4500.00", "currency": "CAD"},
+    }
+
+    def test_schedules_one_payout_per_claim_even_on_redelivery(self):
+        svc = PayoutService()
+        first = svc.on_message(dict(self.MSG))
+        second = svc.on_message(dict(self.MSG))
+        assert first is second
+        assert len(svc.payouts) == 1
+        assert first.amount == cad("4500.00")
+
+    def test_ignores_other_message_types(self):
+        assert PayoutService().on_message({"type": "claims.something_else"}) is None
+
+    def test_refuses_unknown_schema_versions(self):
+        with pytest.raises(UnsupportedMessage):
+            PayoutService().on_message({**self.MSG, "schema_version": 2})
+
+    def test_payout_cannot_be_sent_twice_or_be_zero(self):
+        p = Payout("P-1", "C-1", cad(1))
+        assert p.send() == "PAY-P-1"
+        with pytest.raises(PayoutError):
+            p.send()
+        with pytest.raises(PayoutError):
+            Payout("P-2", "C-2", cad(0))

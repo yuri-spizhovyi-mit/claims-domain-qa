@@ -1,0 +1,85 @@
+"""Two ClaimRepository adapters. One contract test suite runs against both."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any
+
+from claims_qa.claims.adapters.serialization import from_record, to_record
+from claims_qa.claims.domain import Claim
+from claims_qa.claims.ports import ClaimNotFound, ConcurrencyConflict
+
+
+class InMemoryClaimRepository:
+    """Stores copies, never live objects, so it behaves like real storage."""
+
+    def __init__(self) -> None:
+        self._rows: dict[str, tuple[dict[str, Any], int]] = {}
+
+    def add(self, claim: Claim) -> None:
+        if claim.claim_id in self._rows:
+            raise ConcurrencyConflict(f"claim {claim.claim_id} already exists")
+        claim.version = 1
+        self._rows[claim.claim_id] = (to_record(claim), 1)
+
+    def get(self, claim_id: str) -> Claim:
+        try:
+            rec, version = self._rows[claim_id]
+        except KeyError:
+            raise ClaimNotFound(claim_id) from None
+        return from_record(dict(rec), version)
+
+    def save(self, claim: Claim) -> None:
+        if claim.claim_id not in self._rows:
+            raise ClaimNotFound(claim.claim_id)
+        _, stored = self._rows[claim.claim_id]
+        if stored != claim.version:
+            raise ConcurrencyConflict(f"claim {claim.claim_id}: stored v{stored}, saving v{claim.version}")
+        claim.version += 1
+        self._rows[claim.claim_id] = (to_record(claim), claim.version)
+
+
+class SqliteClaimRepository:
+    """Optimistic concurrency with a version column and a conditional UPDATE."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS claims ("
+            " claim_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL)"
+        )
+
+    def add(self, claim: Claim) -> None:
+        try:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT INTO claims (claim_id, body, version) VALUES (?, ?, 1)",
+                    (claim.claim_id, json.dumps(to_record(claim))),
+                )
+        except sqlite3.IntegrityError:
+            raise ConcurrencyConflict(f"claim {claim.claim_id} already exists") from None
+        claim.version = 1
+
+    def get(self, claim_id: str) -> Claim:
+        row = self._conn.execute(
+            "SELECT body, version FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            raise ClaimNotFound(claim_id)
+        return from_record(json.loads(row[0]), row[1])
+
+    def save(self, claim: Claim) -> None:
+        with self._conn:
+            cur = self._conn.execute(
+                "UPDATE claims SET body = ?, version = version + 1 WHERE claim_id = ? AND version = ?",
+                (json.dumps(to_record(claim)), claim.claim_id, claim.version),
+            )
+        if cur.rowcount == 0:
+            exists = self._conn.execute(
+                "SELECT 1 FROM claims WHERE claim_id = ?", (claim.claim_id,)
+            ).fetchone()
+            if exists is None:
+                raise ClaimNotFound(claim.claim_id)
+            raise ConcurrencyConflict(f"claim {claim.claim_id} changed since v{claim.version}")
+        claim.version += 1
