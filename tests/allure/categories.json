@@ -1,0 +1,8 @@
+[
+  {"name": "Architecture rule broken", "matchedStatuses": ["failed"], "traceRegex": ".*tests/architecture/.*"},
+  {"name": "Published-language contract broken", "matchedStatuses": ["failed"], "traceRegex": ".*test_published_language.*"},
+  {"name": "Repository contract broken", "matchedStatuses": ["failed"], "traceRegex": ".*test_repository_contract.*"},
+  {"name": "Property falsified by Hypothesis", "matchedStatuses": ["failed"], "messageRegex": ".*Falsifying example.*"},
+  {"name": "Domain rule broken", "matchedStatuses": ["failed"]},
+  {"name": "Test errors (setup or crash)", "matchedStatuses": ["broken"]}
+]

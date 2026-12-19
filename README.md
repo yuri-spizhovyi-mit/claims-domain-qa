@@ -1,5 +1,8 @@
 # claims-domain-qa
 
+[![ci](https://github.com/yuri-spizhovyi-mit/claims-domain-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/yuri-spizhovyi-mit/claims-domain-qa/actions/workflows/ci.yml)
+[![Allure report](https://img.shields.io/badge/Allure-live_report-orange)](https://yuri-spizhovyi-mit.github.io/claims-domain-qa/)
+
 **How to test a domain-driven design.** A small insurance-claims system with three bounded
 contexts, and a test suite that checks the business rules, the boundaries between contexts,
 the contracts between them, and how good its own tests are.
@@ -51,6 +54,13 @@ The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-les
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
 - **Mutation score 100%** over the domain, application service and adapters: 589 of 589 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07](docs/findings.md)).
 
+## Live test report
+
+Every push to `main` and every nightly run publishes an **[Allure report](https://yuri-spizhovyi-mit.github.io/claims-domain-qa/)**.
+Tests are grouped by the level they test at (unit, property, contracts, integration, acceptance,
+architecture), failures are sorted into categories (architecture rule, contract, property
+falsified, domain rule), and trend graphs carry over from one report to the next.
+
 ## Run it
 
 ```bash
@@ -62,6 +72,7 @@ pytest tests/property                  # property-based only
 HYPOTHESIS_PROFILE=nightly pytest tests/property   # 5 000 examples per property
 lint-imports                           # architecture contracts
 mutmut run && mutmut results           # mutation testing
+pytest --alluredir=allure-results && allure serve allure-results   # Allure report (needs the Allure CLI)
 ```
 
 ## Layout

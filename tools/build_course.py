@@ -404,7 +404,8 @@ lesson(
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",
         "<b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut with fixed inputs. The score goes to the run summary, and the job fails if any mutant survives.",
-        "After you push, open the repository’s <b>Actions</b> tab and check that the first run is green.",
+        "<b>report</b> job, on <code>main</code> only: the 3.13 test run writes Allure results; the job fetches the trend history from the report already on GitHub Pages, adds failure categories, generates the HTML and deploys it. A fresh checkout never holds the history, so it has to come from the published site.",
+        "After you push, open the repository’s <b>Actions</b> tab and check that the first run is green, then open the Allure report from the README badge.",
     ],
     code=[(".github/workflows/ci.yml", """jobs:
   tests:

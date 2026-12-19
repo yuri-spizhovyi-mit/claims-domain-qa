@@ -7,3 +7,5 @@ __pycache__/
 htmlcov/
 mutants/
 .mutmut-cache
+allure-results/
+allure-report/

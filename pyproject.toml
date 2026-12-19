@@ -18,6 +18,7 @@ test = [
   "jsonschema>=4.21",
   "import-linter>=2.0",
   "mutmut>=3.0",
+  "allure-pytest>=2.13",
 ]
 
 [tool.setuptools.packages.find]

@@ -7,6 +7,9 @@ on:
     - cron: "17 3 * * *" # nightly: deep property runs + mutation testing
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -24,12 +27,67 @@ jobs:
       - name: Architecture rules
         run: lint-imports
       - name: Unit, property, contract, integration, acceptance
-        run: pytest --cov --cov-report=term-missing --junitxml=report.xml
+        run: pytest --cov --cov-report=term-missing --junitxml=report.xml --alluredir=allure-results
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: junit-${{ matrix.python }}
           path: report.xml
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.python == '3.13'
+        with:
+          name: allure-results
+          path: allure-results
+
+  report:
+    # Allure report on GitHub Pages, from main only (not from pull requests).
+    needs: tests
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      ALLURE_VERSION: "2.46.2"
+      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results
+          path: allure-results
+      - name: Install Allure ${{ env.ALLURE_VERSION }}
+        run: |
+          curl -sfL -o allure.zip "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.zip"
+          unzip -q allure.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/allure-${ALLURE_VERSION}/bin" >> "$GITHUB_PATH"
+      - name: Bring back trend history from the published report
+        # The last report on Pages holds the history; a fresh checkout never does.
+        run: |
+          mkdir -p allure-results/history
+          for f in history.json history-trend.json duration-trend.json retries-trend.json categories-trend.json; do
+            curl -sf "$SITE/history/$f" -o "allure-results/history/$f" || echo "no $f yet (first report)"
+          done
+      - name: Categories and executor
+        run: |
+          cp tests/allure/categories.json allure-results/
+          cat > allure-results/executor.json <<EOF
+          {"name": "GitHub Actions", "type": "github", "buildOrder": ${{ github.run_number }},
+           "buildName": "ci #${{ github.run_number }} (${{ github.event_name }})",
+           "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+           "reportUrl": "${SITE}/"}
+          EOF
+          printf 'Python=3.13\nHypothesis.profile=ci\nCommit=%s\n' "${GITHUB_SHA::7}" > allure-results/environment.properties
+      - name: Generate report
+        run: allure generate allure-results --clean -o allure-report
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: allure-report
+      - id: deploy
+        uses: actions/deploy-pages@v5
 
   nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
