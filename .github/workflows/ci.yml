@@ -46,9 +46,10 @@ jobs:
         run: pytest tests/property
       - name: Mutation testing (domain only)
         # Each mutant re-runs the property tests; 5 000 examples per mutant would take hours
-        # and kill nothing extra. The deep run above already covers depth.
+        # and kill nothing extra. The deep run above already covers depth. The "mutation"
+        # profile also fixes the inputs, so the score is the same on every run (F-03).
         env:
-          HYPOTHESIS_PROFILE: dev
+          HYPOTHESIS_PROFILE: mutation
         run: |
           mutmut run || true
           # plain `mutmut results` hides killed mutants; --all true lists every one

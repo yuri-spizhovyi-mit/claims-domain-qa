@@ -2,10 +2,12 @@
 
 Each finding says what was observed, how, and what is planned. Nothing is closed by deleting a test.
 
-## F-01: Mutation baseline is 71% on the domain (2026-12-19)
+## F-01: Mutation baseline is 70% on the domain (2026-12-19)
 
 `mutmut run` over `claims/domain.py`, `policy/domain.py` and `shared/money.py`, with the unit
-and property suites: **179 of 253 mutants killed, 72 survived, 2 had no tests**.
+and property suites: **178 of 253 mutants killed, 73 survived, 2 had no tests**. Measured with
+fixed Hypothesis inputs, locally twice and in the nightly CI run; the first local run, with
+random inputs, read 179 (see F-03).
 
 Where the survivors are:
 
@@ -25,3 +27,30 @@ them with `match=`. Add one check of the stored rejection reason to the unit sui
 Two violations were injected into `claims/domain.py` (`from claims_qa.policy.domain import Peril`
 and `import json`). `tests/architecture` failed with two contracts broken: *Bounded contexts are
 independent* and *Domain models do no I/O*. Reverted; 4 of 4 contracts kept.
+
+## F-03: Random inputs made the mutation score wobble (2026-12-19)
+
+The first local mutation run killed 179 mutants; the first nightly run on GitHub killed 178, with
+no change to code or tests. The property tests drew random inputs, and one mutant is caught only
+by some of them. A score that moves on its own can't gate anything.
+
+**Fix.** A `mutation` Hypothesis profile: 100 examples, `derandomize=True`. Two local runs and the
+nightly run all read 178 / 73. Depth comes from the separate deep property run (5 000 examples).
+
+The same CI work turned up a cost problem: the nightly profile was set for the whole job, so every
+one of the 253 mutants re-ran the property tests at 5 000 examples. The step had run for more than
+10 minutes when it was cancelled; with the `mutation` profile the whole nightly job takes about
+3.5 minutes.
+
+**Open.** The wobbling mutant shows a property that catches it only by luck. Find it with
+`mutmut show` on the mutants that are not killed with fixed inputs, and add an example test for it.
+
+## F-04: The nightly summary reported 0 killed mutants (2026-12-19)
+
+The first nightly summary read `Mutation score: 0 / 75`, while the mutmut log showed 178 killed.
+`mutmut results` lists only mutants that were not killed unless given `--all true`, so the
+summary counted none. Fixed in the workflow; the summary now reads
+`Mutation score: 178 / 253 killed, 73 survived`.
+
+A wrong metric teaches people to ignore the report. Check every new metric once
+against its raw output before trusting it.

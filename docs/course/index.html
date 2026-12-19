@@ -94,7 +94,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
     <div><b>15</b>lessons</div>
     <div><b>152</b>tests, all passing</div>
     <div><b>4 / 4</b>architecture rules kept</div>
-    <div><b>71%</b>mutation score, to raise</div>
+    <div><b>70%</b>mutation score, to raise</div>
    </div>
   </div>
   <div class="sim" aria-label="Claim simulator">
@@ -505,8 +505,8 @@ layers = [&quot;claims_qa.claims.adapters&quot;, &quot;claims_qa.claims.applicat
   <p class="point">mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.</p>
   <div class="cols">
    <div>
-    <h3>Why it matters</h3><p>Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s first run killed <b>179 of 253</b> mutants (71%). The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.</p>
-    <h3>Step by step</h3><ol class="steps"><li>Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.</li><li>Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.</li><li>The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.</li><li>Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.</li><li>Run it nightly, not on every pull request. Track the score and never lower it.</li></ol>
+    <h3>Why it matters</h3><p>Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s baseline is <b>178 of 253</b> mutants killed (70%), the same on every run. The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.</li><li>Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.</li><li>The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.</li><li>Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.</li><li>Run it nightly, not on every pull request. Track the score and never lower it.</li><li>Fix the inputs of property tests during a mutation run (<code>derandomize=True</code>). With random inputs, one mutant here was killed on some runs and not others, so the score wobbled between 178 and 179 with no change to the code (finding F-03).</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>mutmut run
 mutmut results | grep survived
@@ -551,7 +551,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_22&quot;
 <footer class="band">
  <div class="wrap">
   <h2>Where to go next</h2>
-  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and compare the score with the 71% baseline in <code>docs/findings.md</code>.</p>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and compare the score with the 70% baseline (178 of 253) in <code>docs/findings.md</code>.</p>
   <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
  </div>
 </footer>

@@ -49,7 +49,7 @@ The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-les
 
 - **152 tests, all passing** in about 2.5 s.
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 71%** (179 of 253 killed). The surviving mutants are listed, one is a real gap, and there is a plan to reach 90% ([F-01](docs/findings.md)).
+- **Mutation score 70%** (178 of 253 killed), the same on every nightly run. The surviving mutants are listed, one is a real gap, and there is a plan to reach 90% ([F-01](docs/findings.md)).
 
 ## Run it
 

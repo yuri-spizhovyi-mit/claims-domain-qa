@@ -364,13 +364,14 @@ layers = ["claims_qa.claims.adapters", "claims_qa.claims.application",
 lesson(
     id="mutation", title="Mutation testing: test the tests",
     point="mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.",
-    why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s first run killed <b>179 of 253</b> mutants (71%). The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.",
+    why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s baseline is <b>178 of 253</b> mutants killed (70%), the same on every run. The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.",
     steps=[
         "Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.",
         "Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.",
         "The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.",
         "Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.",
         "Run it nightly, not on every pull request. Track the score and never lower it.",
+        "Fix the inputs of property tests during a mutation run (<code>derandomize=True</code>). With random inputs, one mutant here was killed on some runs and not others, so the score wobbled between 178 and 179 with no change to the code (finding F-03).",
     ],
     code=[("terminal", """mutmut run
 mutmut results | grep survived
