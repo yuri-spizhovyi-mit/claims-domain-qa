@@ -92,7 +92,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
    <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
    <div class="facts">
     <div><b>{{COUNT}}</b>lessons</div>
-    <div><b>189</b>tests, all passing</div>
+    <div><b>200</b>tests, all passing</div>
     <div><b>4 / 4</b>architecture rules kept</div>
     <div><b>100%</b>mutants killed, up from 70%</div>
    </div>
@@ -124,7 +124,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
 <footer class="band">
  <div class="wrap">
   <h2>Where to go next</h2>
-  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 547 mutants are still killed: lesson 13 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 589 mutants are still killed: lesson 13 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
   <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
  </div>
 </footer>
@@ -156,7 +156,7 @@ const CMD={
  review(){if(st!=='filed')return refuse('start review');st='under_review';line('ev',`ReviewStarted(claim_id="C-${n}", adjuster="adj-1")`)},
  assess(){if(st!=='under_review')return refuse('assess');const[p,r]=settle();
   if(r){st='rejected';line('ev',`ClaimRejected(claim_id="C-${n}", reason="${r}")`)}
-  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 → Payout schedules ${fmt(p)} CAD`)}},
+  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 + v2 → Payout schedules one payout of ${fmt(p)} CAD`)}},
  pay(){if(st==='paid')return line('dim','· duplicate confirmation PAY-1: no-op, no event (idempotent)');
   if(st!=='approved')return refuse('mark as paid');st='paid';line('ev',`ClaimPaid(claim_id="C-${n}", payment_ref="PAY-1")`)},
  withdraw(){if(st!=='filed'&&st!=='under_review')return refuse('withdraw');st='withdrawn';line('ev',`ClaimWithdrawn(claim_id="C-${n}")`)},

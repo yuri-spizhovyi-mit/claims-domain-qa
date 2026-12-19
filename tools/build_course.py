@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>189 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>200 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 189 passed""")],
+pytest -q                        # 200 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -262,27 +262,34 @@ def test_lost_update_is_detected(repo):
 
 lesson(
     id="contracts", title="Contracts between contexts: the published language",
-    point="Contexts talk through a versioned message with a JSON Schema. The producer proves it only sends valid messages; the consumer proves it accepts every valid one.",
-    why="Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or sends the amount as a number, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement, <code>claim_approved.v1.json</code>, and fail in CI instead.",
+    point="Contexts talk through versioned messages, each with a JSON Schema. The producer proves it sends only valid messages; the consumer proves it accepts every valid one; and a registry says when an old version may be retired.",
+    why="Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or changes how the amount is written, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement and fail in CI instead. This project has lived through a breaking change: v1 sends the amount as a decimal string, v2 as integer cents, plus <code>loss_type</code> and <code>adjuster</code> (finding F-07).",
     steps=[
         "Only events other contexts need are published. <code>ClaimFiled</code> and <code>ClaimPaid</code> stay inside Claims, and a test proves it.",
-        "<b>Producer side</b>: generate approvals with Hypothesis, translate them, and validate each against the schema.",
-        "<b>Consumer side</b>: generate every message the schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.",
-        "<b>Breaking shapes</b>: a missing field, a numeric amount, one decimal place, an extra field, and v2 must all be refused.",
-        "Payout is <b>idempotent</b>: delivery is at-least-once, so the same message twice gives one payout.",
+        "<b>Producer side</b>: generate approvals with Hypothesis, translate them into every published version, and validate each against its own schema.",
+        "<b>Same meaning in every version</b>: v1’s <code>\"4500.00\"</code> and v2’s <code>450000</code> must be the same payment. A property checks it for every generated approval.",
+        "<b>Consumer side</b>: generate every message each schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.",
+        "<b>Breaking shapes</b> are refused per version: a numeric v1 amount, string cents in v2, an unknown loss type. A test also proves v1 and v2 reject each other’s messages, which is why v2 is a new major version.",
+        "<b>Expand and contract</b>: Claims publishes v1 and v2 side by side. Payout is idempotent per claim, so both versions of one approval, in either order, make one payout.",
+        "<b>When can v1 go?</b> <code>contracts/consumers.json</code> lists the versions each consumer reads. A test fails if Claims stops publishing a version still listed, and another checks Payout’s entry matches its code. Dropping v1 early fails with <i>payout still reads claims.claim_approved v[1]</i>.",
     ],
-    code=[("tests/contract/test_published_language.py", """@given(ids, ids, positive_money, currencies)
-def test_producer_messages_match_the_schema(cid, pid, payable, cur):
-    msg = to_message(ClaimApproved(cid, pid, Money(payable.amount, cur)))
-    assert not list(validator.iter_errors(msg))
+    code=[("src/claims_qa/contracts/consumers.json", """{
+  "consumers": {
+    "payout": {"claims.claim_approved": [1, 2]}
+  }
+}"""),
+          ("tests/contract/test_published_language.py", """@given(approvals())
+def test_all_versions_of_one_approval_describe_the_same_payment(event):
+    v1, v2 = to_messages(event, versions=(1, 2))
+    assert int(v1["payable"]["amount"].replace(".", "")) == v2["payable"]["amount_minor"]
 
-@given(schema_valid_messages)
-def test_consumer_accepts_every_schema_valid_message(msg):
-    validator.validate(msg)      # the generator must stay inside the contract
-    payout = PayoutService().on_message(msg)
-    assert str(payout.amount.amount) == msg["payable"]["amount"]""")],
+def test_every_version_a_consumer_reads_is_still_published():
+    for consumer, reads in CONSUMERS.items():
+        for message_type, versions in reads.items():
+            missing = set(versions) - set(messaging.PUBLISHED_VERSIONS)
+            assert not missing, f"{consumer} still reads {message_type} v{sorted(missing)}\"""")],
     run="pytest tests/contract/test_published_language.py -v",
-    exercise="Claims wants to add an optional <code>adjuster</code> field. Is that a breaking change under this schema? Run the tests to find out, then decide: v1 with a new optional field, or v2?",
+    exercise="Retire v1 in the right order. First change Payout to read only v2 (code and <code>consumers.json</code>), and run the tests. Then remove 1 from <code>PUBLISHED_VERSIONS</code>. Which tests guard each step, and what fails if you do them in the opposite order?",
 )
 
 lesson(
@@ -392,7 +399,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 189 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 200 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",

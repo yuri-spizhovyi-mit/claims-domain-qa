@@ -79,6 +79,8 @@ class ReviewStarted(DomainEvent):
 class ClaimApproved(DomainEvent):
     policy_id: str
     payable: Money
+    loss_type: LossType
+    adjuster: str
 
 
 @dataclass(frozen=True)
@@ -177,7 +179,8 @@ class Claim:
         else:
             self.status = ClaimStatus.APPROVED
             self.payable = payable
-            self._record(ClaimApproved(self.claim_id, self.policy_id, payable))
+            assert self.adjuster is not None  # set by start_review, the only way into UNDER_REVIEW
+            self._record(ClaimApproved(self.claim_id, self.policy_id, payable, self.loss_type, self.adjuster))
 
     def mark_paid(self, payment_ref: str) -> None:
         if self.status is ClaimStatus.PAID and self.payment_ref == payment_ref:

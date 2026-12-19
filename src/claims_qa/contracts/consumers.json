@@ -1,0 +1,6 @@
+{
+  "description": "Which versions of each published message every consumer reads. Claims may stop publishing a version only when no consumer here reads it. Updated by the consumer team first.",
+  "consumers": {
+    "payout": {"claims.claim_approved": [1, 2]}
+  }
+}

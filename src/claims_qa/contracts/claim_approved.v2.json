@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "claims.claim_approved.v2",
+  "title": "Claim approved (published language, v2)",
+  "description": "v2 sends money as integer minor units (cents) instead of a decimal string, and adds loss_type and adjuster. The amount format change breaks v1 readers, hence a new major version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "schema_version", "claim_id", "policy_id", "payable", "loss_type", "adjuster"],
+  "properties": {
+    "type": {"const": "claims.claim_approved"},
+    "schema_version": {"const": 2},
+    "claim_id": {"type": "string", "minLength": 1},
+    "policy_id": {"type": "string", "minLength": 1},
+    "payable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount_minor", "currency"],
+      "properties": {
+        "amount_minor": {"type": "integer", "minimum": 1},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+      }
+    },
+    "loss_type": {"enum": ["fire", "water_damage", "theft", "storm"]},
+    "adjuster": {"type": "string", "minLength": 1}
+  }
+}

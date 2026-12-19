@@ -80,8 +80,8 @@ class TestPayout:
 
     def test_refuses_unknown_schema_versions(self):
         with pytest.raises(UnsupportedMessage) as raised:
-            PayoutService().on_message({**self.MSG, "schema_version": 2})
-        assert str(raised.value) == "schema_version 2"
+            PayoutService().on_message({**self.MSG, "schema_version": 3})
+        assert str(raised.value) == "schema_version 3"
 
     def test_payout_cannot_be_sent_twice_or_be_zero(self):
         p = Payout("P-1", "C-1", cad(1))

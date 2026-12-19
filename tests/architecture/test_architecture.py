@@ -64,6 +64,8 @@ def test_every_published_message_type_has_a_contract():
         for i, k in enumerate(n.keys)
         if isinstance(k, ast.Constant) and k.value == "type"
     }
+    assert types, "no published message types found"
     for t in types:
         name = t.split(".", 1)[1]
-        assert (SRC / "contracts" / f"{name}.v1.json").exists(), f"no contract for {t}"
+        for v in messaging.PUBLISHED_VERSIONS:
+            assert (SRC / "contracts" / f"{name}.v{v}.json").exists(), f"no contract for {t} v{v}"

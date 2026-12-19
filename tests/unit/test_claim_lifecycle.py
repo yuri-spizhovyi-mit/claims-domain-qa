@@ -72,7 +72,7 @@ class TestReviewAndAssessment:
     def test_approval_pays_claimed_minus_deductible(self):
         claim = a_claim().claiming(5000).in_state(S.UNDER_REVIEW).build()
         claim.assess(terms(limit=cad(10000), deductible=cad(500)))
-        assert claim.pull_events() == [ClaimApproved("C-1", "POL-1", cad(4500))]
+        assert claim.pull_events() == [ClaimApproved("C-1", "POL-1", cad(4500), LossType.WATER_DAMAGE, "adj-1")]
         assert claim.payable == cad(4500)  # the event and the stored state must agree
 
     def test_rejection_gives_a_reason(self):

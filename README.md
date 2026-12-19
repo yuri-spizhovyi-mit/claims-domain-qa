@@ -16,7 +16,7 @@ each kind of failure happens.
 ## The domain
 
 ```
- ┌──────────────┐   ACL (read)   ┌──────────────────────────────┐  claims.claim_approved v1  ┌──────────────┐
+ ┌──────────────┐   ACL (read)   ┌──────────────────────────────┐ claims.claim_approved v1+v2┌──────────────┐
  │   Policy     │ ─────────────► │            Claims            │ ─────────────────────────► │    Payout    │
  │ limits,      │  "water" →     │ Claim aggregate:             │   JSON Schema contract     │ idempotent   │
  │ deductible,  │  WATER_DAMAGE  │ filed → review → approved →  │                            │ per claim    │
@@ -38,7 +38,7 @@ rejected with a reason.
 | Property-based testing | `tests/property` | settlement invariants for any input (Hypothesis) |
 | Stateful property testing | `tests/property/test_claim_state_machine.py` | random command sequences checked against a reference model |
 | Repository contract tests | `tests/contract` | one suite runs on the in-memory fake and on SQLite, including lost-update detection |
-| Consumer-driven contract | `tests/contract/test_published_language.py` | the producer fits the schema; the consumer accepts everything the schema allows |
+| Consumer-driven contracts, versioned | `tests/contract/test_published_language.py` | each message version fits its schema; v1 and v2 describe the same payment; the consumer accepts every valid message of each version; no version is retired while a consumer still reads it |
 | BDD in the ubiquitous language | `tests/acceptance` | rules in the claims team's words (pytest-bdd) |
 | Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
 | Mutation testing | nightly CI | how many injected bugs the tests kill, in the domain, application service and adapters (mutmut) |
@@ -47,9 +47,9 @@ The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-les
 
 ## Results
 
-- **189 tests, all passing** in about 2.5 s.
+- **200 tests, all passing** in about 2.5 s.
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 100%** over the domain, application service and adapters: 547 of 547 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06](docs/findings.md)).
+- **Mutation score 100%** over the domain, application service and adapters: 589 of 589 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07](docs/findings.md)).
 
 ## Run it
 

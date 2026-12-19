@@ -92,7 +92,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
    <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
    <div class="facts">
     <div><b>15</b>lessons</div>
-    <div><b>189</b>tests, all passing</div>
+    <div><b>200</b>tests, all passing</div>
     <div><b>4 / 4</b>architecture rules kept</div>
     <div><b>100%</b>mutants killed, up from 70%</div>
    </div>
@@ -130,7 +130,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
   <div class="cols">
    <div>
     <h3>Why it matters</h3><p>A test you cannot run is an opinion. Setting up once, the same way CI does, means every result in the later lessons is one you saw yourself.</p>
-    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>189 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
+    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>200 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>git remote add origin https://github.com/&lt;you&gt;/claims-domain-qa.git
 git push -u origin main
@@ -138,7 +138,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e &quot;.[test]&quot;
-pytest -q                        # 189 passed</code></pre></figure>
+pytest -q                        # 200 passed</code></pre></figure>
     <div class="run"><b>Run it</b><code>pytest -q</code></div>
     <div class="ex"><b>Your turn</b><p>Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.</p></div>
    </div>
@@ -392,24 +392,28 @@ def test_lost_update_is_detected(repo):
   <header class="lh"><span class="num">Lesson 9</span>
    <label class="done"><input type="checkbox" id="done-contracts" data-l="contracts"> Done</label></header>
   <h2>Contracts between contexts: the published language</h2>
-  <p class="point">Contexts talk through a versioned message with a JSON Schema. The producer proves it only sends valid messages; the consumer proves it accepts every valid one.</p>
+  <p class="point">Contexts talk through versioned messages, each with a JSON Schema. The producer proves it sends only valid messages; the consumer proves it accepts every valid one; and a registry says when an old version may be retired.</p>
   <div class="cols">
    <div>
-    <h3>Why it matters</h3><p>Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or sends the amount as a number, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement, <code>claim_approved.v1.json</code>, and fail in CI instead.</p>
-    <h3>Step by step</h3><ol class="steps"><li>Only events other contexts need are published. <code>ClaimFiled</code> and <code>ClaimPaid</code> stay inside Claims, and a test proves it.</li><li><b>Producer side</b>: generate approvals with Hypothesis, translate them, and validate each against the schema.</li><li><b>Consumer side</b>: generate every message the schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.</li><li><b>Breaking shapes</b>: a missing field, a numeric amount, one decimal place, an extra field, and v2 must all be refused.</li><li>Payout is <b>idempotent</b>: delivery is at-least-once, so the same message twice gives one payout.</li></ol>
+    <h3>Why it matters</h3><p>Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or changes how the amount is written, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement and fail in CI instead. This project has lived through a breaking change: v1 sends the amount as a decimal string, v2 as integer cents, plus <code>loss_type</code> and <code>adjuster</code> (finding F-07).</p>
+    <h3>Step by step</h3><ol class="steps"><li>Only events other contexts need are published. <code>ClaimFiled</code> and <code>ClaimPaid</code> stay inside Claims, and a test proves it.</li><li><b>Producer side</b>: generate approvals with Hypothesis, translate them into every published version, and validate each against its own schema.</li><li><b>Same meaning in every version</b>: v1’s <code>"4500.00"</code> and v2’s <code>450000</code> must be the same payment. A property checks it for every generated approval.</li><li><b>Consumer side</b>: generate every message each schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.</li><li><b>Breaking shapes</b> are refused per version: a numeric v1 amount, string cents in v2, an unknown loss type. A test also proves v1 and v2 reject each other’s messages, which is why v2 is a new major version.</li><li><b>Expand and contract</b>: Claims publishes v1 and v2 side by side. Payout is idempotent per claim, so both versions of one approval, in either order, make one payout.</li><li><b>When can v1 go?</b> <code>contracts/consumers.json</code> lists the versions each consumer reads. A test fails if Claims stops publishing a version still listed, and another checks Payout’s entry matches its code. Dropping v1 early fails with <i>payout still reads claims.claim_approved v[1]</i>.</li></ol>
    </div>
-   <div><figure class="code"><figcaption><span>tests/contract/test_published_language.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@given(ids, ids, positive_money, currencies)
-def test_producer_messages_match_the_schema(cid, pid, payable, cur):
-    msg = to_message(ClaimApproved(cid, pid, Money(payable.amount, cur)))
-    assert not list(validator.iter_errors(msg))
+   <div><figure class="code"><figcaption><span>src/claims_qa/contracts/consumers.json</span><button type="button" class="copy">Copy</button></figcaption><pre><code>{
+  &quot;consumers&quot;: {
+    &quot;payout&quot;: {&quot;claims.claim_approved&quot;: [1, 2]}
+  }
+}</code></pre></figure><figure class="code"><figcaption><span>tests/contract/test_published_language.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@given(approvals())
+def test_all_versions_of_one_approval_describe_the_same_payment(event):
+    v1, v2 = to_messages(event, versions=(1, 2))
+    assert int(v1[&quot;payable&quot;][&quot;amount&quot;].replace(&quot;.&quot;, &quot;&quot;)) == v2[&quot;payable&quot;][&quot;amount_minor&quot;]
 
-@given(schema_valid_messages)
-def test_consumer_accepts_every_schema_valid_message(msg):
-    validator.validate(msg)      # the generator must stay inside the contract
-    payout = PayoutService().on_message(msg)
-    assert str(payout.amount.amount) == msg[&quot;payable&quot;][&quot;amount&quot;]</code></pre></figure>
+def test_every_version_a_consumer_reads_is_still_published():
+    for consumer, reads in CONSUMERS.items():
+        for message_type, versions in reads.items():
+            missing = set(versions) - set(messaging.PUBLISHED_VERSIONS)
+            assert not missing, f&quot;{consumer} still reads {message_type} v{sorted(missing)}&quot;</code></pre></figure>
     <div class="run"><b>Run it</b><code>pytest tests/contract/test_published_language.py -v</code></div>
-    <div class="ex"><b>Your turn</b><p>Claims wants to add an optional <code>adjuster</code> field. Is that a breaking change under this schema? Run the tests to find out, then decide: v1 with a new optional field, or v2?</p></div>
+    <div class="ex"><b>Your turn</b><p>Retire v1 in the right order. First change Payout to read only v2 (code and <code>consumers.json</code>), and run the tests. Then remove 1 from <code>PUBLISHED_VERSIONS</code>. Which tests guard each step, and what fails if you do them in the opposite order?</p></div>
    </div>
   </div>
  </div>
@@ -531,7 +535,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
   <p class="point">Run architecture rules and the full suite on each pull request, and the slow checks every night.</p>
   <div class="cols">
    <div>
-    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 189 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
+    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 200 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
     <h3>Step by step</h3><ol class="steps"><li><b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.</li><li><code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.</li><li><b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut with fixed inputs. The score goes to the run summary, and the job fails if any mutant survives.</li><li>After you push, open the repository’s <b>Actions</b> tab and check that the first run is green.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>.github/workflows/ci.yml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>jobs:
@@ -555,7 +559,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
 <footer class="band">
  <div class="wrap">
   <h2>Where to go next</h2>
-  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 547 mutants are still killed: lesson 13 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 589 mutants are still killed: lesson 13 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
   <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
  </div>
 </footer>
@@ -587,7 +591,7 @@ const CMD={
  review(){if(st!=='filed')return refuse('start review');st='under_review';line('ev',`ReviewStarted(claim_id="C-${n}", adjuster="adj-1")`)},
  assess(){if(st!=='under_review')return refuse('assess');const[p,r]=settle();
   if(r){st='rejected';line('ev',`ClaimRejected(claim_id="C-${n}", reason="${r}")`)}
-  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 → Payout schedules ${fmt(p)} CAD`)}},
+  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 + v2 → Payout schedules one payout of ${fmt(p)} CAD`)}},
  pay(){if(st==='paid')return line('dim','· duplicate confirmation PAY-1: no-op, no event (idempotent)');
   if(st!=='approved')return refuse('mark as paid');st='paid';line('ev',`ClaimPaid(claim_id="C-${n}", payment_ref="PAY-1")`)},
  withdraw(){if(st!=='filed'&&st!=='under_review')return refuse('withdraw');st='withdrawn';line('ev',`ClaimWithdrawn(claim_id="C-${n}")`)},

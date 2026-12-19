@@ -88,3 +88,25 @@ killed (93%)**, in 19 seconds.
 | Equivalent | 10 | Letter case in SQL strings: SQLite ignores case in keywords and names. Those lines are marked `# pragma: no mutate`. |
 
 **Result.** 547 of 547 killed. Tests: 177 → 189. The nightly gate now covers all of it.
+
+## F-07: claims.claim_approved v2, rolled out as expand and contract (2026-12-19)
+
+**Change.** v2 sends the amount as integer minor units (`amount_minor`) instead of a decimal
+string, and adds `loss_type` and `adjuster`. Changing how the amount is written breaks v1 readers,
+so it is a new major version with its own schema (`contracts/claim_approved.v2.json`).
+
+**Rollout.** Claims publishes v1 and v2 of every approval (`PUBLISHED_VERSIONS = (1, 2)`). Payout
+reads both and is idempotent per claim, so the pair makes one payout in either order.
+`contracts/consumers.json` records that Payout reads `[1, 2]`.
+
+**Tests.** Each version matches its schema; both versions of one approval describe the same
+payment; the consumer accepts every valid message of each version; v1 and v2 reject each
+other's messages; an unknown v3 is refused by name; Payout's registry entry matches its code.
+
+**Proven to fail.** With `PUBLISHED_VERSIONS = (2,)` while Payout still reads v1, the suite fails
+with `payout still reads claims.claim_approved v[1]`.
+
+**Result.** 200 tests; mutation 589 of 589 killed, including the new v2 code.
+
+**Next.** Retire v1: Payout drops it and updates `consumers.json`, then Claims removes it from
+`PUBLISHED_VERSIONS`. The tests enforce that order.

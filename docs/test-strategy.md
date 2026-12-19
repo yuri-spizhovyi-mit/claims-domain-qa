@@ -10,7 +10,7 @@ Three bounded contexts and a shared kernel:
 | Context | Owns | Talks to others by |
 |---|---|---|
 | **Policy** | what the insurer promised: period, limits per peril, deductible, cancellation | being read through the claims ACL |
-| **Claims** | the `Claim` aggregate: filed → under review → approved / rejected → paid, or withdrawn | publishing `claims.claim_approved` v1 |
+| **Claims** | the `Claim` aggregate: filed → under review → approved / rejected → paid, or withdrawn | publishing `claims.claim_approved` v1 and v2 |
 | **Payout** | `Payout` aggregate, scheduled from an approved claim | consuming that message, idempotently |
 | Shared kernel | `Money` value object | imported by all, imports none |
 
@@ -27,7 +27,7 @@ The Claims context is hexagonal: `domain` ← `ports` ← `application` ← `ada
 | Rules for all inputs | `tests/property/` | Hypothesis | payable ≤ claimed, ≤ limit, never negative, monotonic, rejected ⇔ zero | cases nobody thought to write |
 | Lifecycle as a state machine | `tests/property/test_claim_state_machine.py` | Hypothesis stateful | random command sequences agree with a reference model; terminal states are final; one event per change | illegal paths through the lifecycle |
 | Repository contract | `tests/contract/test_repository_contract.py` | one suite, two adapters | the in-memory fake behaves like SQLite: copies not aliases, versioning, lost-update detection | a fake that lies, so fast tests pass and production fails |
-| Published language | `tests/contract/test_published_language.py` | JSON Schema + Hypothesis | producer output fits the schema; consumer accepts **every** schema-valid message; breaking shapes are refused | a silent change that breaks Payout |
+| Published language, versioned | `tests/contract/test_published_language.py` | JSON Schema + Hypothesis + a consumer registry | every published version fits its schema; all versions of one approval describe the same payment; consumer accepts **every** schema-valid message of each version and makes one payout from both; a version can't be retired while a consumer reads it | a silent change that breaks Payout; retiring v1 too early |
 | Context integration | `tests/integration/` | composition root, both storages | Claims → bus → Payout → payment confirmation, end to end | wiring and ACL mapping errors |
 | Ubiquitous language | `tests/acceptance/` | pytest-bdd | business rules in the claims team's own words | a rule the business states but the code doesn't keep |
 | Architecture | `tests/architecture/` | import-linter + AST | contexts stay independent; layers point inward; domain does no I/O, reads no clock or randomness; events and value objects are frozen | the slow erosion that makes a DDD codebase stop being one |
