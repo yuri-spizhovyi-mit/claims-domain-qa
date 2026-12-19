@@ -51,10 +51,12 @@ jobs:
           HYPOTHESIS_PROFILE: dev
         run: |
           mutmut run || true
-          mutmut results | tee mutation.txt
+          # plain `mutmut results` hides killed mutants; --all true lists every one
+          mutmut results --all true | tee mutation.txt
           killed=$(grep -c ': killed' mutation.txt || true)
-          total=$(grep -cE ': (killed|survived|timeout|no tests)' mutation.txt || true)
-          echo "Mutation score: $killed / $total" | tee -a "$GITHUB_STEP_SUMMARY"
+          survived=$(grep -c ': survived' mutation.txt || true)
+          total=$(grep -cE ': (killed|survived|timeout|no tests|suspicious)' mutation.txt || true)
+          echo "Mutation score: $killed / $total killed, $survived survived" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: mutation
