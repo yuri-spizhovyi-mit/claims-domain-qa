@@ -2,7 +2,7 @@
 
 Each finding says what was observed, how, and what is planned. Nothing is closed by deleting a test.
 
-## F-01: Mutation baseline is 70% on the domain (2026-12-19)
+## F-01: Mutation baseline is 70% on the domain (2026-12-19), closed by F-05
 
 `mutmut run` over `claims/domain.py`, `policy/domain.py` and `shared/money.py`, with the unit
 and property suites: **178 of 253 mutants killed, 73 survived, 2 had no tests**. Measured with
@@ -40,10 +40,10 @@ nightly run all read 178 / 73. Depth comes from the separate deep property run (
 The same CI work turned up a cost problem: the nightly profile was set for the whole job, so every
 one of the 253 mutants re-ran the property tests at 5 000 examples. The step had run for more than
 10 minutes when it was cancelled; with the `mutation` profile the whole nightly job takes about
-3.5 minutes.
+3.5 to 5.5 minutes, depending on the runner.
 
-**Open.** The wobbling mutant shows a property that catches it only by luck. Find it with
-`mutmut show` on the mutants that are not killed with fixed inputs, and add an example test for it.
+**Closed by F-05.** The example tests added there kill every mutant, and a run with random inputs
+also reads 249 / 249, so no mutant depends on luck any more.
 
 ## F-04: The nightly summary reported 0 killed mutants (2026-12-19)
 
@@ -54,3 +54,22 @@ summary counted none. Fixed in the workflow; the summary now reads
 
 A wrong metric teaches people to ignore the report. Check every new metric once
 against its raw output before trusting it.
+
+## F-05: Mutation score raised from 70% to 100% (2026-12-19)
+
+The 75 survivors from F-01 fell into four groups, each with its own fix:
+
+| Group | Survivors | Fix |
+|---|---|---|
+| A. Unpinned behaviour | ~45 | `tests/unit/test_rule_messages.py` asserts every rule's exact message; the transition table asserts `cannot <verb> a claim that is <state>`. |
+| B. Real gaps | ~20 | Tests now check stored state as well as events (`payable`, `rejection_reason`, `adjuster`, the facts of a filed claim); `Money` from plain numbers, under a changed decimal context, in USD, and its comparison edges; cancellation on the first and last day. |
+| C. Redundant code | 1 | `Policy` stored "cancelled" twice (`status`, `cancelled_on`). It now refuses to exist when they disagree, and `in_force_on` reads one fact. |
+| D. Equivalent mutants | 2 | `Money.min` (`<=` vs `<` on a tie) and `Money.floor_at_zero` (`>=` vs `>` at zero) give equal values either way. Marked `# pragma: no mutate` with the reason beside them. |
+
+**Result.** 249 of 249 killed, with fixed and with random inputs. The total fell from 253 because
+the simplification and the two pragmas removed four mutants. Tests: 152 → 177.
+
+**Gate.** The nightly job now fails if any mutant survives or has no tests.
+
+**Lesson.** Before this, the suite had 152 passing tests over every rule. Mutation testing showed
+that a third of the domain's small bugs would still have got through.

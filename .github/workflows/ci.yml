@@ -58,6 +58,11 @@ jobs:
           survived=$(grep -c ': survived' mutation.txt || true)
           total=$(grep -cE ': (killed|survived|timeout|no tests|suspicious)' mutation.txt || true)
           echo "Mutation score: $killed / $total killed, $survived survived" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Gate (F-05): the domain is at 100%; any surviving or untested mutant fails the job.
+          if [ "$total" -eq 0 ] || [ "$killed" -ne "$total" ]; then
+            echo "::error::$((total - killed)) mutant(s) not killed. Run 'mutmut results' locally."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: mutation

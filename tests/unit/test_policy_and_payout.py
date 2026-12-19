@@ -23,6 +23,12 @@ class TestPolicy:
         assert p.in_force_on(date(2026, 5, 31))
         assert not p.in_force_on(date(2026, 6, 1))
 
+    @pytest.mark.parametrize("on", [date(2026, 1, 1), date(2027, 1, 1)], ids=["first-day", "last-day"])
+    def test_cancellation_is_allowed_on_both_edges_of_the_period(self, on):
+        p = a_policy()
+        p.cancel(on)
+        assert p.cancelled_on == on
+
     def test_cannot_cancel_twice(self):
         p = a_policy()
         p.cancel(date(2026, 6, 1))

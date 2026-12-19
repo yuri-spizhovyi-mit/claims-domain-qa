@@ -71,10 +71,12 @@ class Money:
         return self.amount < 0
 
     def min(self, other: Money) -> Money:
-        return self if self <= other else other
+        # `<` here would return `other` on a tie: an equal value, so no test can tell.
+        return self if self <= other else other  # pragma: no mutate
 
     def floor_at_zero(self) -> Money:
-        return self if self.amount >= 0 else Money.zero(self.currency)
+        # At exactly zero both branches give an equal zero, so `>` is indistinguishable.
+        return self if self.amount >= 0 else Money.zero(self.currency)  # pragma: no mutate
 
     def __str__(self) -> str:
         return f"{self.amount} {self.currency}"

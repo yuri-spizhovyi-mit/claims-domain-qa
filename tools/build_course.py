@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>152 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>177 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 152 passed""")],
+pytest -q                        # 177 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -364,32 +364,39 @@ layers = ["claims_qa.claims.adapters", "claims_qa.claims.application",
 lesson(
     id="mutation", title="Mutation testing: test the tests",
     point="mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.",
-    why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s baseline is <b>178 of 253</b> mutants killed (70%), the same on every run. The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.",
+    why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project started at <b>178 of 253</b> mutants killed (70%), with 152 passing tests and full coverage of the rules. Sorting the 75 survivors into four groups and fixing each group took the domain to <b>249 of 249</b> (100%) (finding F-05).",
     steps=[
         "Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.",
-        "Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.",
-        "The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.",
-        "Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.",
-        "Run it nightly, not on every pull request. Track the score and never lower it.",
-        "Fix the inputs of property tests during a mutation run (<code>derandomize=True</code>). With random inputs, one mutant here was killed on some runs and not others, so the score wobbled between 178 and 179 with no change to the code (finding F-03).",
+        "List survivors with <code>mutmut results</code> and read each with <code>mutmut show &lt;name&gt;</code>. Then sort them into groups, because each group has a different fix.",
+        "<b>A. Unpinned behaviour (about 45 here).</b> Error messages blanked or changed. They are written for claims handlers, so they are behaviour. One table test now asserts every rule’s exact message, and the transition table asserts <code>cannot &lt;verb&gt; a claim that is &lt;state&gt;</code>.",
+        "<b>B. Real gaps (about 20).</b> Tests checked the event but not the stored state: <code>self.payable = None</code> and <code>self.rejection_reason = None</code> survived. <code>Money</code> was never built from a plain number, never rounded under a changed decimal context, and never added in USD. Cancellation on the first and last day of the period was never tried.",
+        "<b>C. Redundant code (1).</b> <code>status is CANCELLED and cancelled_on is not None</code> → <code>or</code> survived, because the two facts always agree. The fix was in the design: <code>Policy</code> now refuses to exist when they disagree, and the check uses one fact.",
+        "<b>D. Equivalent mutants (2).</b> <code>floor_at_zero</code> with <code>&gt; 0</code> returns an equal zero; <code>min</code> with <code>&lt;</code> returns an equal value on a tie. No test can tell them apart, so they are marked <code># pragma: no mutate</code> with a comment saying why. Mark only after you have tried to kill it.",
+        "Fix the inputs of property tests during a mutation run (<code>derandomize=True</code>). With random inputs, one mutant was killed on some runs and not others (finding F-03).",
+        "At 100%, make it a gate: the nightly job now fails if any mutant survives.",
     ],
     code=[("terminal", """mutmut run
-mutmut results | grep survived
-mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_22"
-#  -        self.rejection_reason = reason
-#  +        self.rejection_reason = None""")],
+mutmut results                    # survivors only
+mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
+#  -        self.payable = payable
+#  +        self.payable = None"""),
+          ("tests/unit/test_claim_lifecycle.py", """def test_approval_pays_claimed_minus_deductible(self):
+    claim = a_claim().claiming(5000).in_state(S.UNDER_REVIEW).build()
+    claim.assess(terms(limit=cad(10000), deductible=cad(500)))
+    assert claim.pull_events() == [ClaimApproved("C-1", "POL-1", cad(4500))]
+    assert claim.payable == cad(4500)  # the event and the stored state must agree""")],
     run="mutmut run && mutmut results",
-    exercise="Kill the <code>assess__mutmut_22</code> survivor with one assertion in <code>test_rejection_gives_a_reason</code>. Re-run mutmut and confirm it moves from survived to killed.",
+    exercise="Delete the line <code>assert claim.payable == cad(4500)</code>, re-run mutmut, and confirm which mutant comes back. Then restore it. Next, remove the <code># pragma: no mutate</code> from <code>floor_at_zero</code> and try to write a test that kills that mutant. Explain why you can’t.",
 )
 
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 152 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 177 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",
-        "<b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut, with the score written to the run summary.",
+        "<b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut with fixed inputs. The score goes to the run summary, and the job fails if any mutant survives.",
         "After you push, open the repository’s <b>Actions</b> tab and check that the first run is green.",
     ],
     code=[(".github/workflows/ci.yml", """jobs:
@@ -405,7 +412,7 @@ lesson(
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     env: { HYPOTHESIS_PROFILE: nightly }""")],
     run="git push   # then open the Actions tab",
-    exercise="Add a step that fails the nightly job if the mutation score drops below 70%. Where should the threshold live so you can raise it as you kill survivors?",
+    exercise="The nightly gate demands 100%. Suppose a new feature lands at 92% and the team needs a week. Change the gate to a threshold kept in one place in the repository, so it can only go up. Where would you put it, and how would CI stop someone lowering it?",
 )
 
 # ---------------------------------------------------------------- render

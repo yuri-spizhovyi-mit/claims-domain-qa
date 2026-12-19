@@ -39,6 +39,8 @@ class Policy:
     def __post_init__(self) -> None:
         if self.ends_on <= self.starts_on:
             raise PolicyError("policy must end after it starts")
+        if (self.status is PolicyStatus.CANCELLED) != (self.cancelled_on is not None):
+            raise PolicyError("a policy has a cancellation date exactly when it is cancelled")
         if self.deductible.is_negative:
             raise PolicyError("deductible cannot be negative")
         for peril, limit in self.limits.items():
@@ -50,7 +52,7 @@ class Policy:
     def in_force_on(self, day: date) -> bool:
         if not (self.starts_on <= day < self.ends_on):
             return False
-        if self.status is PolicyStatus.CANCELLED and self.cancelled_on is not None:
+        if self.cancelled_on is not None:  # set exactly when cancelled (checked in __post_init__)
             return day < self.cancelled_on
         return True
 
