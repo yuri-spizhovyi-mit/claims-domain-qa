@@ -43,7 +43,7 @@ rejected with a reason.
 | Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
 | Mutation testing | nightly CI | how many injected bugs the domain tests kill (mutmut) |
 
-The full strategy is in [docs/test-strategy.md](docs/test-strategy.md).
+The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-lesson course on testing this domain, with an interactive claim simulator, is in [docs/course/index.html](docs/course/index.html) (built by `tools/build_course.py`).
 
 ## Results
 

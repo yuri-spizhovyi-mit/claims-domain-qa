@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing a claims domain</title>
+<meta name="claude:search" content="A hands-on course in testing a domain-driven design, built around a small insurance claims system in Python. Each lesson explains one testing technique (value objects, aggregates, property-based and stateful tests, contract, architecture and mutation tests) with real code, a command to run and an exercise. It opens with an interactive claim simulator that shows the lifecycle and domain events.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0a0a0a,#eef0f8);--mut:light-dark(#4a4f63,#a9afc6);
+ --zone:light-dark(#eef2ff,#121831);--line:light-dark(#d5dcf5,#252d4d);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);
+ --ok:light-dark(#0a7a3d,#4fd38a);--bad:light-dark(#c0262d,#ff7a7f);--code:light-dark(#0f1330,#060814);--hl:#ffe14d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,button,.state{font-family:"Space Grotesk",Inter,sans-serif}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px;font-weight:600}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:6px 0 10px;font-weight:600}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px}
+a{color:var(--co2)}
+code,pre{font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;font-variant-ligatures:none}
+code{overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--co);color:#fff}
+.top a{color:#fff}
+.top .lead{font-size:18px;max-width:62ch;opacity:.95}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);align-items:start}
+.facts{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:20px}
+.facts div{font-size:14px;opacity:.9}.facts b{display:block;font:600 30px/1.1 "Space Grotesk",sans-serif}
+/* simulator */
+.sim{background:var(--bg);color:var(--ink);border-radius:14px;padding:clamp(14px,2vw,22px);box-shadow:0 18px 40px rgba(0,0,30,.35)}
+.sim h3{margin:0 0 10px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.form label{font-size:13px;color:var(--mut);display:grid;gap:3px}
+input,select{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);min-height:44px;width:100%}
+.chk{display:flex!important;align-items:center;gap:8px}.chk input{width:22px;min-height:22px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0 10px}
+.state{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--zone);border:1px solid var(--line);color:var(--mut)}
+.state.on{background:var(--co);border-color:var(--co);color:#fff}
+.state.end.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.arrow{color:var(--mut);font-size:13px}
+.cmds{display:flex;flex-wrap:wrap;gap:8px}
+button{font-size:15px;font-weight:500;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--co2);background:transparent;color:var(--co2);cursor:pointer}
+button.pri{background:var(--co);color:#fff;border-color:var(--co)}
+button:hover{filter:brightness(1.1)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+.log{font-variant-ligatures:none;margin-top:14px;background:var(--code);color:#dfe5ff;border-radius:10px;padding:12px;height:190px;overflow:auto;font:13.5px/1.6 "JetBrains Mono",monospace}
+.log .ev{color:#7ff0b0}.log .no{color:#ff9da1}.log .dim{color:#8a93b8}
+.payable{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--mut)}
+.payable b{color:var(--ink);font:600 20px "Space Grotesk",sans-serif}
+/* nav + progress */
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.navin{max-width:1240px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);scrollbar-width:thin}
+.navin a{flex:none;font-size:14px;text-decoration:none;color:var(--mut);padding:8px 10px;border-radius:8px;white-space:nowrap}
+.navin a.done{color:var(--ok)}.navin a:hover{background:var(--zone);color:var(--ink)}
+.prog{height:4px;background:var(--zone)}.prog i{display:block;height:100%;background:var(--co2);width:0;transition:width .3s}
+/* lessons */
+.lesson:nth-of-type(even){background:var(--zone)}
+.lh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.num{color:var(--co2);font-weight:600;font-size:15px}
+.done{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);cursor:pointer;min-height:44px}
+.done input{width:22px;min-height:22px;accent-color:var(--co)}
+.point{font-size:19px;max-width:70ch}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3.5vw,44px);margin-top:8px}
+.cols p,.steps{max-width:68ch}
+.steps{padding-left:22px;margin:0}.steps li{margin-bottom:8px}.steps li::marker{color:var(--co2);font-weight:600}
+.code{margin:0 0 14px;border-radius:10px;overflow:hidden;background:var(--code)}
+.code figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 12px;font:13px "JetBrains Mono",monospace;color:#a9b3e0;border-bottom:1px solid #222a52}
+.code figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code button{flex:none;min-height:34px;padding:4px 12px;font-size:13px;color:#cfd8ff;border-color:#3a4580}
+.code pre{margin:0;padding:12px 14px;overflow-x:auto;color:#e6ebff}
+.run,.ex{border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.run{border:1px solid var(--line);display:grid;gap:4px}.run code{color:var(--co2)}
+.ex{background:var(--co);color:#fff}.ex code{color:#fff;background:rgba(255,255,255,.16);padding:0 4px;border-radius:4px}
+.ex b,.run b{font-family:"Space Grotesk",sans-serif}.ex p{margin:4px 0 0}
+.lesson:nth-of-type(even) .run{background:var(--bg)}
+footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{background:rgba(255,255,255,.16);padding:0 4px;border-radius:4px}
+@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.prog i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap hero">
+  <div>
+   <h1>Testing a domain-driven design</h1>
+   <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
+   <div class="facts">
+    <div><b>{{COUNT}}</b>lessons</div>
+    <div><b>152</b>tests, all passing</div>
+    <div><b>4 / 4</b>architecture rules kept</div>
+    <div><b>71%</b>mutation score, to raise</div>
+   </div>
+  </div>
+  <div class="sim" aria-label="Claim simulator">
+   <h3>Claim simulator: the domain you will test</h3>
+   <div class="form">
+    <label>Loss type<select id="s-loss"><option value="water_damage">Water damage</option><option value="fire">Fire</option><option value="theft">Theft</option><option value="storm">Storm</option></select></label>
+    <label>Claimed (CAD)<input id="s-claimed" type="number" min="0" step="0.01" value="3000"></label>
+    <label>Deductible (CAD)<input id="s-ded" type="number" min="0" step="0.01" value="500"></label>
+    <label class="chk"><input id="s-force" type="checkbox" checked> Policy in force</label>
+   </div>
+   <div class="flow" id="flow"></div>
+   <div class="cmds">
+    <button type="button" class="pri" data-c="file">File claim</button>
+    <button type="button" data-c="review">Start review</button>
+    <button type="button" data-c="assess">Assess</button>
+    <button type="button" data-c="pay">Confirm payment</button>
+    <button type="button" data-c="withdraw">Withdraw</button>
+    <button type="button" data-c="reset">Reset</button>
+   </div>
+   <div class="payable"><span>Limits on policy POL-1: water 10 000 · fire 250 000 · storm 20 000 · theft not covered</span><span>Payable <b id="pay">–</b></span></div>
+   <div class="log" id="log" aria-live="polite"></div>
+  </div>
+ </div>
+</header>
+<nav class="nav" aria-label="Lessons"><div class="navin" id="nav">{{NAV}}</div><div class="prog"><i id="prog"></i></div></nav>
+<main>{{LESSONS}}</main>
+<footer class="band">
+ <div class="wrap">
+  <h2>Where to go next</h2>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and compare the score with the 71% baseline in <code>docs/findings.md</code>.</p>
+  <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
+ </div>
+</footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const LIMITS={water_damage:10000,fire:250000,storm:20000,theft:null};
+const STATES=['filed','under_review','approved','paid','rejected','withdrawn'];
+const END=new Set(['paid','rejected','withdrawn']);
+let st=null,payable=null,n=0;
+const fmt=v=>Number(v).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+function line(cls,txt){const d=document.createElement('div');d.className=cls;d.textContent=txt;$('log').appendChild(d);$('log').scrollTop=1e9}
+function flow(){
+ $('flow').innerHTML=STATES.map((s,i)=>`<span class="state${END.has(s)?' end':''}${st===s?' on':''}">${s.replace('_',' ')}</span>${i<3?'<span class="arrow">→</span>':i===3?'<span class="arrow">·</span>':''}`).join('');
+ $('pay').textContent=payable==null?'–':fmt(payable)+' CAD';
+}
+function refuse(action){line('no',`✗ InvalidTransition: cannot ${action} a claim that is ${st??'not filed'}`)}
+function settle(){
+ const c=Math.round(+$('s-claimed').value*100)/100,d=Math.round(+$('s-ded').value*100)/100,lim=LIMITS[$('s-loss').value];
+ if(!$('s-force').checked)return[0,'policy not in force on the incident date'];
+ if(lim==null)return[0,'loss type not covered by the policy'];
+ const p=Math.max(0,Math.min(c,lim)-d);
+ return p===0?[0,'loss does not exceed the deductible']:[Math.round(p*100)/100,null];
+}
+const CMD={
+ file(){if(st)return refuse('file');const c=+$('s-claimed').value;
+  if(!(c>0))return line('no','✗ ClaimRuleViolation: claimed amount must be positive');
+  n++;st='filed';payable=null;line('ev',`ClaimFiled(claim_id="C-${n}", loss_type=${$('s-loss').value}, claimed=${fmt(c)} CAD)`)},
+ review(){if(st!=='filed')return refuse('start review');st='under_review';line('ev',`ReviewStarted(claim_id="C-${n}", adjuster="adj-1")`)},
+ assess(){if(st!=='under_review')return refuse('assess');const[p,r]=settle();
+  if(r){st='rejected';line('ev',`ClaimRejected(claim_id="C-${n}", reason="${r}")`)}
+  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 → Payout schedules ${fmt(p)} CAD`)}},
+ pay(){if(st==='paid')return line('dim','· duplicate confirmation PAY-1: no-op, no event (idempotent)');
+  if(st!=='approved')return refuse('mark as paid');st='paid';line('ev',`ClaimPaid(claim_id="C-${n}", payment_ref="PAY-1")`)},
+ withdraw(){if(st!=='filed'&&st!=='under_review')return refuse('withdraw');st='withdrawn';line('ev',`ClaimWithdrawn(claim_id="C-${n}")`)},
+ reset(){st=null;payable=null;$('log').textContent='';line('dim','# ready: set the terms, then File claim')}
+};
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{CMD[b.dataset.c]();flow()}));
+CMD.reset();CMD.file();CMD.review();flow();
+
+/* copy buttons */
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.closest('figure').querySelector('code').textContent);b.textContent='Copied'}
+ catch(_){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1600)}));
+
+/* progress, kept in this browser only */
+const boxes=[...document.querySelectorAll('.done input')];
+let saved={};try{saved=JSON.parse(localStorage.getItem('ddd-course-done')||'{}')}catch(_){}
+function prog(){const d=boxes.filter(b=>b.checked).length;$('prog').style.width=(100*d/boxes.length)+'%';
+ boxes.forEach(b=>{const a=document.querySelector(`.navin a[href="#${b.dataset.l}"]`);if(a)a.classList.toggle('done',b.checked)})}
+boxes.forEach(b=>{b.checked=!!saved[b.dataset.l];b.addEventListener('change',()=>{saved[b.dataset.l]=b.checked;
+ try{localStorage.setItem('ddd-course-done',JSON.stringify(saved))}catch(_){}prog()})});
+prog();
+}
+</script>
+</body>
+</html>

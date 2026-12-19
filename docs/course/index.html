@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing a claims domain</title>
+<meta name="claude:search" content="A hands-on course in testing a domain-driven design, built around a small insurance claims system in Python. Each lesson explains one testing technique (value objects, aggregates, property-based and stateful tests, contract, architecture and mutation tests) with real code, a command to run and an exercise. It opens with an interactive claim simulator that shows the lifecycle and domain events.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0a0a0a,#eef0f8);--mut:light-dark(#4a4f63,#a9afc6);
+ --zone:light-dark(#eef2ff,#121831);--line:light-dark(#d5dcf5,#252d4d);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);
+ --ok:light-dark(#0a7a3d,#4fd38a);--bad:light-dark(#c0262d,#ff7a7f);--code:light-dark(#0f1330,#060814);--hl:#ffe14d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,button,.state{font-family:"Space Grotesk",Inter,sans-serif}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px;font-weight:600}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:6px 0 10px;font-weight:600}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px}
+a{color:var(--co2)}
+code,pre{font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;font-variant-ligatures:none}
+code{overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--co);color:#fff}
+.top a{color:#fff}
+.top .lead{font-size:18px;max-width:62ch;opacity:.95}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);align-items:start}
+.facts{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:20px}
+.facts div{font-size:14px;opacity:.9}.facts b{display:block;font:600 30px/1.1 "Space Grotesk",sans-serif}
+/* simulator */
+.sim{background:var(--bg);color:var(--ink);border-radius:14px;padding:clamp(14px,2vw,22px);box-shadow:0 18px 40px rgba(0,0,30,.35)}
+.sim h3{margin:0 0 10px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.form label{font-size:13px;color:var(--mut);display:grid;gap:3px}
+input,select{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);min-height:44px;width:100%}
+.chk{display:flex!important;align-items:center;gap:8px}.chk input{width:22px;min-height:22px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0 10px}
+.state{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--zone);border:1px solid var(--line);color:var(--mut)}
+.state.on{background:var(--co);border-color:var(--co);color:#fff}
+.state.end.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.arrow{color:var(--mut);font-size:13px}
+.cmds{display:flex;flex-wrap:wrap;gap:8px}
+button{font-size:15px;font-weight:500;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--co2);background:transparent;color:var(--co2);cursor:pointer}
+button.pri{background:var(--co);color:#fff;border-color:var(--co)}
+button:hover{filter:brightness(1.1)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+.log{font-variant-ligatures:none;margin-top:14px;background:var(--code);color:#dfe5ff;border-radius:10px;padding:12px;height:190px;overflow:auto;font:13.5px/1.6 "JetBrains Mono",monospace}
+.log .ev{color:#7ff0b0}.log .no{color:#ff9da1}.log .dim{color:#8a93b8}
+.payable{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--mut)}
+.payable b{color:var(--ink);font:600 20px "Space Grotesk",sans-serif}
+/* nav + progress */
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.navin{max-width:1240px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);scrollbar-width:thin}
+.navin a{flex:none;font-size:14px;text-decoration:none;color:var(--mut);padding:8px 10px;border-radius:8px;white-space:nowrap}
+.navin a.done{color:var(--ok)}.navin a:hover{background:var(--zone);color:var(--ink)}
+.prog{height:4px;background:var(--zone)}.prog i{display:block;height:100%;background:var(--co2);width:0;transition:width .3s}
+/* lessons */
+.lesson:nth-of-type(even){background:var(--zone)}
+.lh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.num{color:var(--co2);font-weight:600;font-size:15px}
+.done{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);cursor:pointer;min-height:44px}
+.done input{width:22px;min-height:22px;accent-color:var(--co)}
+.point{font-size:19px;max-width:70ch}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3.5vw,44px);margin-top:8px}
+.cols p,.steps{max-width:68ch}
+.steps{padding-left:22px;margin:0}.steps li{margin-bottom:8px}.steps li::marker{color:var(--co2);font-weight:600}
+.code{margin:0 0 14px;border-radius:10px;overflow:hidden;background:var(--code)}
+.code figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 12px;font:13px "JetBrains Mono",monospace;color:#a9b3e0;border-bottom:1px solid #222a52}
+.code figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code button{flex:none;min-height:34px;padding:4px 12px;font-size:13px;color:#cfd8ff;border-color:#3a4580}
+.code pre{margin:0;padding:12px 14px;overflow-x:auto;color:#e6ebff}
+.run,.ex{border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.run{border:1px solid var(--line);display:grid;gap:4px}.run code{color:var(--co2)}
+.ex{background:var(--co);color:#fff}.ex code{color:#fff;background:rgba(255,255,255,.16);padding:0 4px;border-radius:4px}
+.ex b,.run b{font-family:"Space Grotesk",sans-serif}.ex p{margin:4px 0 0}
+.lesson:nth-of-type(even) .run{background:var(--bg)}
+footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{background:rgba(255,255,255,.16);padding:0 4px;border-radius:4px}
+@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.prog i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap hero">
+  <div>
+   <h1>Testing a domain-driven design</h1>
+   <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
+   <div class="facts">
+    <div><b>15</b>lessons</div>
+    <div><b>152</b>tests, all passing</div>
+    <div><b>4 / 4</b>architecture rules kept</div>
+    <div><b>71%</b>mutation score, to raise</div>
+   </div>
+  </div>
+  <div class="sim" aria-label="Claim simulator">
+   <h3>Claim simulator: the domain you will test</h3>
+   <div class="form">
+    <label>Loss type<select id="s-loss"><option value="water_damage">Water damage</option><option value="fire">Fire</option><option value="theft">Theft</option><option value="storm">Storm</option></select></label>
+    <label>Claimed (CAD)<input id="s-claimed" type="number" min="0" step="0.01" value="3000"></label>
+    <label>Deductible (CAD)<input id="s-ded" type="number" min="0" step="0.01" value="500"></label>
+    <label class="chk"><input id="s-force" type="checkbox" checked> Policy in force</label>
+   </div>
+   <div class="flow" id="flow"></div>
+   <div class="cmds">
+    <button type="button" class="pri" data-c="file">File claim</button>
+    <button type="button" data-c="review">Start review</button>
+    <button type="button" data-c="assess">Assess</button>
+    <button type="button" data-c="pay">Confirm payment</button>
+    <button type="button" data-c="withdraw">Withdraw</button>
+    <button type="button" data-c="reset">Reset</button>
+   </div>
+   <div class="payable"><span>Limits on policy POL-1: water 10 000 · fire 250 000 · storm 20 000 · theft not covered</span><span>Payable <b id="pay">–</b></span></div>
+   <div class="log" id="log" aria-live="polite"></div>
+  </div>
+ </div>
+</header>
+<nav class="nav" aria-label="Lessons"><div class="navin" id="nav"><a href="#setup">0. Set up the project and its repository</a><a href="#domain">1. Learn the domain before you test it</a><a href="#value-objects">2. Value objects</a><a href="#aggregates">3. Aggregates</a><a href="#transitions">4. The transition table</a><a href="#boundaries">5. Boundary values for a domain service</a><a href="#properties">6. Property-based testing</a><a href="#stateful">7. Stateful testing</a><a href="#repositories">8. Repository contract tests</a><a href="#contracts">9. Contracts between contexts</a><a href="#integration">10. Integration through the composition root</a><a href="#bdd">11. BDD in the ubiquitous language</a><a href="#architecture">12. Architecture tests</a><a href="#mutation">13. Mutation testing</a><a href="#ci">14. Put it in CI</a></div><div class="prog"><i id="prog"></i></div></nav>
+<main>
+<section class="band lesson" id="setup">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 0</span>
+   <label class="done"><input type="checkbox" id="done-setup" data-l="setup"> Done</label></header>
+  <h2>Set up the project and its repository</h2>
+  <p class="point">Every lesson runs real tests, so first get the code, a virtual environment and a GitHub repository.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>A test you cannot run is an opinion. Setting up once, the same way CI does, means every result in the later lessons is one you saw yourself.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>152 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>git remote add origin https://github.com/&lt;you&gt;/claims-domain-qa.git
+git push -u origin main
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e &quot;.[test]&quot;
+pytest -q                        # 152 passed</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest -q</code></div>
+    <div class="ex"><b>Your turn</b><p>Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="domain">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 1</span>
+   <label class="done"><input type="checkbox" id="done-domain" data-l="domain"> Done</label></header>
+  <h2>Learn the domain before you test it</h2>
+  <p class="point">Tests in DDD are written in the business’s words. Learn the three contexts and the one rule that matters most.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>The most expensive bug is a test that checks the wrong rule perfectly. In DDD the model is built from the language of domain experts, the <i>ubiquitous language</i>, so the tests must use it too. If a claims handler cannot read a test name, the test is probably about the code, not the business.</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>Policy</b> context: what the insurer promised. Period, a limit per peril (fire, water, theft, storm), one deductible, cancellation.</li><li><b>Claims</b> context: the <code>Claim</code> aggregate. It moves <i>filed → under review → approved → paid</i>, or ends <i>rejected</i> or <i>withdrawn</i>.</li><li><b>Payout</b> context: pays approved claims. It knows claims only from a message, never from their code.</li><li>The <b>settlement rule</b>: payable = min(claimed, limit) − deductible. If nothing is payable, the claim is rejected with a reason.</li><li>Notice the translation: Policy says <i>water</i>, Claims says <i>water damage</i>. Two words for one thing is normal between contexts. An <b>anti-corruption layer</b> (ACL) maps them in one place.</li><li>Try the simulator at the top of this page: file a claim, review it, assess it, and watch which events it records.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>src/claims_qa/claims/domain.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def settle(claimed: Money, terms: CoverageTerms) -&gt; tuple[Money, str | None]:
+    if not terms.in_force:
+        return Money.zero(claimed.currency), &quot;policy not in force on the incident date&quot;
+    if terms.limit is None:
+        return Money.zero(claimed.currency), &quot;loss type not covered by the policy&quot;
+    payable = (claimed.min(terms.limit) - terms.deductible).floor_at_zero()
+    if payable.is_zero:
+        return payable, &quot;loss does not exceed the deductible&quot;
+    return payable, None</code></pre></figure>
+    <div class="run"><b>Run it</b><code>python -c &quot;import claims_qa.claims.domain as d; print(list(d.ClaimStatus))&quot;</code></div>
+    <div class="ex"><b>Your turn</b><p>Using only the rule, work out the payable amount for a 12 000 CAD water claim on a policy with a 10 000 limit and a 500 deductible. Then check it in the simulator.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="value-objects">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 2</span>
+   <label class="done"><input type="checkbox" id="done-value-objects" data-l="value-objects"> Done</label></header>
+  <h2>Value objects: test equality, immutability and their own rules</h2>
+  <p class="point">A value object is defined by its value. Test that two equal values are equal, that nothing can change one, and that it refuses invalid values.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p><code>Money</code> is used in every rule of every context. A bug here (float rounding, adding CAD to USD) spreads everywhere and is hard to trace. Value objects are also the cheapest thing to test: no setup, no state.</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>Equality by value:</b> <code>Money.of("10.00") == Money.of(10)</code>, but they are two objects.</li><li><b>Immutability:</b> assigning to <code>amount</code> must raise. The dataclass is <code>frozen=True</code>.</li><li><b>Self-validation:</b> a value object can’t exist in an invalid state. Bad currency codes and NaN are refused at construction.</li><li><b>Domain arithmetic:</b> rounding is <i>half-even</i> (banker’s rounding) to the cent, and mixing currencies raises <code>CurrencyMismatch</code>.</li><li>Use <code>@pytest.mark.parametrize</code> for the invalid inputs: one test, many cases, each reported on its own.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/unit/test_money.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def test_never_mixes_currencies():
+    with pytest.raises(CurrencyMismatch):
+        Money.of(1, &quot;CAD&quot;) + Money.of(1, &quot;USD&quot;)
+
+@pytest.mark.parametrize(&quot;code&quot;, [&quot;cad&quot;, &quot;CA&quot;, &quot;CADX&quot;, &quot;C4D&quot;, &quot;&quot;])
+def test_rejects_bad_currency_codes(code):
+    with pytest.raises(ValueError):
+        Money.of(1, code)
+
+def test_rounds_to_cents_half_even():
+    assert Money.of(&quot;0.125&quot;).amount == Decimal(&quot;0.12&quot;)
+    assert Money.of(&quot;0.135&quot;).amount == Decimal(&quot;0.14&quot;)</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/unit/test_money.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Add a parametrised case proving <code>Money.of("1", "USD") != Money.of("1", "CAD")</code>. Should it be <i>not equal</i> or should it raise? Decide, write the test, and justify it in the test name.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="aggregates">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 3</span>
+   <label class="done"><input type="checkbox" id="done-aggregates" data-l="aggregates"> Done</label></header>
+  <h2>Aggregates: Given, When, Then on domain events</h2>
+  <p class="point">Test an aggregate by what it records, its domain events, not by its private fields.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>An aggregate guards its business rules. Its observable output is the events it records: <code>ClaimFiled</code>, <code>ClaimApproved</code>, and so on. Tests that assert on events survive refactoring of the internals, and read like the business: “given an approved claim, when payment is confirmed, then ClaimPaid”.</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>Given</b>: build a claim in the state you need with a <b>test data builder</b>. The builder only calls public methods (<code>file → start_review → assess</code>). It never sets <code>status</code> directly, so every claim a test sees is one the real code could produce.</li><li>The builder calls <code>pull_events()</code> once the set-up is done, so the history doesn’t leak into the assertion.</li><li><b>When</b>: send one command.</li><li><b>Then</b>: assert the exact list of events, or that the command was refused <i>and nothing changed</i>.</li><li>Name only what matters to the test: <code>a_claim().claiming(5000).in_state(UNDER_REVIEW)</code>. Everything else has a valid default.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/builders.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def build(self) -&gt; Claim:
+    &quot;&quot;&quot;Reach the target state through the public API, never by setting fields.&quot;&quot;&quot;
+    claim = Claim.file(self.claim_id, self.policy_id, self.loss_type,
+                       self.incident_date, self.reported_date, self.claimed)
+    if self.target is not ClaimStatus.FILED:
+        claim.start_review(&quot;adj-1&quot;)
+        ...
+    claim.pull_events()  # history is set-up, not what the test asserts
+    return claim</code></pre></figure><figure class="code"><figcaption><span>tests/unit/test_claim_lifecycle.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def test_approval_pays_claimed_minus_deductible(self):
+    claim = a_claim().claiming(5000).in_state(S.UNDER_REVIEW).build()      # Given
+    claim.assess(terms(limit=cad(10000), deductible=cad(500)))             # When
+    assert claim.pull_events() == [ClaimApproved(&quot;C-1&quot;, &quot;POL-1&quot;, cad(4500))]  # Then</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/unit/test_claim_lifecycle.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Write <code>test_withdrawn_claim_records_no_payable</code>: given a claim under review, when it is withdrawn, then exactly <code>[ClaimWithdrawn("C-1")]</code> is recorded and <code>payable</code> is still <code>None</code>.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="transitions">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 4</span>
+   <label class="done"><input type="checkbox" id="done-transitions" data-l="transitions"> Done</label></header>
+  <h2>The transition table: every state, every command</h2>
+  <p class="point">List the allowed moves once. Test that each one works, and that every other pair is refused with no side effect.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Hand-written lifecycle tests cover the paths someone thought of. A table covers all of them: 6 states × 4 commands = 24 cases from a dozen lines. A refused command must not change state or record an event. That half of the rule is the one most suites forget.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Write the commands as a dict of small lambdas.</li><li>Write <code>ALLOWED</code> as a set of (state, command) pairs. This set <i>is</i> the specification, and a claims handler can review it.</li><li>Parametrise over every state and every command.</li><li>Allowed: exactly one event. Not allowed: <code>InvalidTransition</code>, the same status as before, and no events.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/unit/test_claim_lifecycle.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>ALLOWED = {
+    (S.FILED, &quot;start_review&quot;), (S.FILED, &quot;withdraw&quot;),
+    (S.UNDER_REVIEW, &quot;assess&quot;), (S.UNDER_REVIEW, &quot;withdraw&quot;),
+    (S.APPROVED, &quot;mark_paid&quot;),
+}
+
+@pytest.mark.parametrize(&quot;state&quot;, list(S))
+@pytest.mark.parametrize(&quot;command&quot;, list(COMMANDS))
+def test_transition_table(state, command):
+    claim = a_claim().in_state(state).build()
+    if (state, command) in ALLOWED:
+        COMMANDS[command](claim)
+        assert len(claim.pull_events()) == 1
+    else:
+        with pytest.raises(InvalidTransition):
+            COMMANDS[command](claim)
+        assert claim.status is state, &quot;a refused command must not change state&quot;
+        assert claim.pull_events() == []</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/unit/test_claim_lifecycle.py -k transition_table -v</code></div>
+    <div class="ex"><b>Your turn</b><p>The business adds a rule: a rejected claim can be <b>reopened</b> back to under review. Add <code>reopen</code> to <code>COMMANDS</code> and <code>ALLOWED</code> <i>first</i>, watch the tests fail, then implement <code>Claim.reopen()</code> until they pass.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="boundaries">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 5</span>
+   <label class="done"><input type="checkbox" id="done-boundaries" data-l="boundaries"> Done</label></header>
+  <h2>Boundary values for a domain service</h2>
+  <p class="point">Business rules break at their edges. Test each edge, one cent on each side.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p><code>settle</code> has two edges: the deductible and the limit. The classic bugs are <code>&lt;</code> instead of <code>&lt;=</code> and an off-by-one-cent. A table of examples at 499.99, 500.00, 500.01, 9 999.99, 10 000.00 and 10 000.01 catches both, and reads like a page from the claims manual.</p>
+    <h3>Step by step</h3><ol class="steps"><li>For each edge, pick just below, exactly on, and just above.</li><li>Write the expected payable <i>and</i> the expected reason. A wrong reason is a bug, even when the amount is right.</li><li>Add the special cases separately: zero deductible, an uncovered loss type, a policy not in force.</li><li>Check which rule wins when two apply. Here, “not in force” comes before “not covered”.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/unit/test_settlement.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@pytest.mark.parametrize(&quot;claimed, expected_payable, expected_reason&quot;, [
+    (&quot;499.99&quot;,   &quot;0.00&quot;,    &quot;loss does not exceed the deductible&quot;),
+    (&quot;500.00&quot;,   &quot;0.00&quot;,    &quot;loss does not exceed the deductible&quot;),
+    (&quot;500.01&quot;,   &quot;0.01&quot;,    None),
+    (&quot;10000.00&quot;, &quot;9500.00&quot;, None),
+    (&quot;10000.01&quot;, &quot;9500.00&quot;, None),   # capped at the limit
+])
+def test_boundaries(claimed, expected_payable, expected_reason):
+    payable, reason = settle(cad(claimed), terms(limit=LIMIT, deductible=DED))
+    assert payable == cad(expected_payable)
+    assert reason == expected_reason</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/unit/test_settlement.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Use the simulator to find the smallest claim that is approved when the deductible is 750. Add that row and the row one cent below it to the table.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="properties">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 6</span>
+   <label class="done"><input type="checkbox" id="done-properties" data-l="properties"> Done</label></header>
+  <h2>Property-based testing: rules for every input</h2>
+  <p class="point">Instead of picking examples, state what must always be true and let Hypothesis search for a counter-example.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Examples test what you thought of. Properties test what you didn’t. Hypothesis generates hundreds of inputs, and when one fails it <i>shrinks</i> it to the smallest failing case, so the report is a minimal example rather than a random one.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Write <b>strategies</b> that generate valid domain values: <code>positive_money</code>, <code>coverage_terms()</code>. Build values from cents, so they are always valid <code>Money</code>.</li><li>State properties in business words: <i>never pays more than claimed or the limit</i>, <i>never negative</i>, <i>rejected exactly when nothing is payable</i>.</li><li><b>Metamorphic</b> properties compare two runs: claiming more never pays less, and a bigger deductible never pays more.</li><li>Prefer <i>building</i> the case you want over filtering random ones with <code>assume()</code>. This project hit Hypothesis’s <code>filter_too_much</code> health check and fixed it by constructing <i>deductible &lt; limit ≤ claimed</i> directly.</li><li>Use profiles: 100 examples locally, 300 derandomised in CI (the same inputs every run, so no flaky builds), 5 000 nightly.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/property/test_settlement_properties.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@given(positive_money, coverage_terms())
+def test_never_pays_more_than_claimed_or_the_limit(claimed, terms):
+    payable, _ = settle(claimed, terms)
+    assert payable &lt;= claimed
+    if terms.limit is not None:
+        assert payable &lt;= terms.limit
+
+@given(positive_money, positive_money, coverage_terms())
+def test_claiming_more_never_pays_less(a, b, terms):
+    lo, hi = (a, b) if a &lt;= b else (b, a)
+    assert settle(lo, terms)[0] &lt;= settle(hi, terms)[0]</code></pre></figure>
+    <div class="run"><b>Run it</b><code>HYPOTHESIS_PROFILE=nightly pytest tests/property/test_settlement_properties.py</code></div>
+    <div class="ex"><b>Your turn</b><p>Break the rule on purpose: in <code>settle</code>, drop <code>.floor_at_zero()</code>. Run the properties and read the shrunk counter-example Hypothesis prints. Restore the line.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="stateful">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 7</span>
+   <label class="done"><input type="checkbox" id="done-stateful" data-l="stateful"> Done</label></header>
+  <h2>Stateful testing: random journeys through the lifecycle</h2>
+  <p class="point">Let Hypothesis drive a claim with random command sequences and check it against a tiny reference model after every step.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Some bugs need a sequence: review, withdraw, then pay. A <code>RuleBasedStateMachine</code> explores those sequences, and <b>invariants</b> are checked after every step, not just at the end.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Each <code>@rule</code> is one command. A <code>@precondition</code> stops commands before a claim exists.</li><li>A small <b>reference model</b>, a dict of state → next state, says what each command should do. It is far simpler than the real aggregate, which is the point.</li><li><b>Invariants</b>: the status matches the model; terminal states never change; exactly one event per state change; the approved amount never exceeds the claim.</li><li>When it fails, Hypothesis prints the shortest sequence of steps that reproduces the bug, ready to paste into a regular test.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/property/test_claim_state_machine.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>MODEL = {
+    &quot;start_review&quot;: {S.FILED: S.UNDER_REVIEW},
+    &quot;withdraw&quot;: {S.FILED: S.WITHDRAWN, S.UNDER_REVIEW: S.WITHDRAWN},
+    &quot;mark_paid&quot;: {S.APPROVED: S.PAID},
+}
+
+@invariant()
+def terminal_states_are_final(self):
+    for i, s in enumerate(self.history):
+        if s in TERMINAL:
+            assert all(t is s for t in self.history[i:]), self.history
+
+@invariant()
+def one_event_per_state_change(self):
+    changes = sum(1 for a, b in zip(self.history, self.history[1:]) if a is not b)
+    if self.history:
+        assert len(self.events) == changes + 1  # +1 for ClaimFiled</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/property/test_claim_state_machine.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Introduce a bug: let <code>withdraw()</code> also be allowed from APPROVED. Which invariant fails first, and what is the shortest sequence Hypothesis finds?</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="repositories">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 8</span>
+   <label class="done"><input type="checkbox" id="done-repositories" data-l="repositories"> Done</label></header>
+  <h2>Repository contract tests: make the fake trustworthy</h2>
+  <p class="point">Run one test suite against every repository adapter. If the in-memory fake passes the same contract as SQLite, fast tests that use the fake can be trusted.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Fakes make unit and acceptance tests fast. But a fake that behaves differently from real storage is a lie: tests pass and production fails. The classic case is a fake that returns the stored object itself, so changes “persist” without <code>save()</code>.</p>
+    <h3>Step by step</h3><ol class="steps"><li>A parametrised fixture yields each adapter: <code>params=["memory", "sqlite"]</code>. Every test runs twice.</li><li>Round-trip every lifecycle state and compare with dataclass equality, which checks every field.</li><li>Check that <code>get()</code> returns a <b>copy</b>: change the loaded claim without saving, then load again.</li><li>Check <b>optimistic concurrency</b>: Alice and Bob load version 1, Alice saves, and Bob’s save must raise <code>ConcurrencyConflict</code>. That is the lost-update problem.</li><li>Check money keeps exact cents through serialisation.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/contract/test_repository_contract.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@pytest.fixture(params=[&quot;memory&quot;, &quot;sqlite&quot;])
+def repo(request):
+    if request.param == &quot;memory&quot;:
+        yield InMemoryClaimRepository()
+    else:
+        conn = sqlite3.connect(&quot;:memory:&quot;)
+        yield SqliteClaimRepository(conn)
+        conn.close()
+
+def test_lost_update_is_detected(repo):
+    repo.add(a_claim().build())
+    alice, bob = repo.get(&quot;C-1&quot;), repo.get(&quot;C-1&quot;)
+    alice.start_review(&quot;alice&quot;); repo.save(alice)
+    bob.withdraw()
+    with pytest.raises(ConcurrencyConflict):
+        repo.save(bob)</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/contract/test_repository_contract.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Break the fake: delete the version check from <code>InMemoryClaimRepository.save</code>. Which contract test now fails for the memory adapter while SQLite still passes, and what production bug would the fake have hidden?</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="contracts">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 9</span>
+   <label class="done"><input type="checkbox" id="done-contracts" data-l="contracts"> Done</label></header>
+  <h2>Contracts between contexts: the published language</h2>
+  <p class="point">Contexts talk through a versioned message with a JSON Schema. The producer proves it only sends valid messages; the consumer proves it accepts every valid one.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or sends the amount as a number, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement, <code>claim_approved.v1.json</code>, and fail in CI instead.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Only events other contexts need are published. <code>ClaimFiled</code> and <code>ClaimPaid</code> stay inside Claims, and a test proves it.</li><li><b>Producer side</b>: generate approvals with Hypothesis, translate them, and validate each against the schema.</li><li><b>Consumer side</b>: generate every message the schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.</li><li><b>Breaking shapes</b>: a missing field, a numeric amount, one decimal place, an extra field, and v2 must all be refused.</li><li>Payout is <b>idempotent</b>: delivery is at-least-once, so the same message twice gives one payout.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/contract/test_published_language.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>@given(ids, ids, positive_money, currencies)
+def test_producer_messages_match_the_schema(cid, pid, payable, cur):
+    msg = to_message(ClaimApproved(cid, pid, Money(payable.amount, cur)))
+    assert not list(validator.iter_errors(msg))
+
+@given(schema_valid_messages)
+def test_consumer_accepts_every_schema_valid_message(msg):
+    validator.validate(msg)      # the generator must stay inside the contract
+    payout = PayoutService().on_message(msg)
+    assert str(payout.amount.amount) == msg[&quot;payable&quot;][&quot;amount&quot;]</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/contract/test_published_language.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Claims wants to add an optional <code>adjuster</code> field. Is that a breaking change under this schema? Run the tests to find out, then decide: v1 with a new optional field, or v2?</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="integration">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 10</span>
+   <label class="done"><input type="checkbox" id="done-integration" data-l="integration"> Done</label></header>
+  <h2>Integration through the composition root</h2>
+  <p class="point">Wire all three contexts with the real bootstrap and run whole business flows, on both storage adapters.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Each piece can pass alone and still be wired wrong: the ACL maps the wrong peril, or the bus never reaches Payout. A few end-to-end flows through <code>bootstrap.build()</code> catch wiring errors. Keep them few, because the rules are already tested lower down.</p>
+    <h3>Step by step</h3><ol class="steps"><li><code>bootstrap.py</code> is the only module that sees every context. Tests build the app through it, exactly as production would.</li><li>Happy path: file → review → assess → payout scheduled → payout sent → payment confirmed. Check the event order.</li><li>Rejected claim: no payout appears.</li><li>Unknown policy: the error is reported, never guessed.</li><li>Duplicate payment confirmation: no new events are published.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/integration/test_end_to_end_flow.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def test_approved_claim_flows_to_a_payout_and_back(app):
+    app.claims.file_claim(&quot;C-1&quot;, &quot;POL-1&quot;, LossType.WATER_DAMAGE,
+                          date(2026, 6, 1), date(2026, 6, 2), cad(3000))
+    app.claims.start_review(&quot;C-1&quot;, &quot;adj-1&quot;)
+    app.claims.assess(&quot;C-1&quot;)
+    payout = app.payouts.payouts[&quot;C-1&quot;]
+    assert payout.amount == cad(2500)
+    app.claims.confirm_payment(&quot;C-1&quot;, payout.send())
+    assert [type(e).__name__ for e in app.bus.events] == [
+        &quot;ClaimFiled&quot;, &quot;ReviewStarted&quot;, &quot;ClaimApproved&quot;, &quot;ClaimPaid&quot;]</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/integration -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Add a flow where the policy is cancelled before the incident date. Which context should own that check, and does your test prove it?</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="bdd">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 11</span>
+   <label class="done"><input type="checkbox" id="done-bdd" data-l="bdd"> Done</label></header>
+  <h2>BDD in the ubiquitous language</h2>
+  <p class="point">Write the rules a claims handler would recognise as Gherkin scenarios, and run them against the real application.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Gherkin is useful when people outside engineering read the scenarios. Here they double as living documentation of the settlement rules. A Scenario Outline turns the rejection reasons into one readable table.</p>
+    <h3>Step by step</h3><ol class="steps"><li>A <b>Background</b> sets up the policy once for every scenario.</li><li>Steps use the domain’s words: <i>files a claim</i>, <i>an adjuster assesses it</i>, <i>approved for</i>. Not <i>clicks</i> or <i>posts</i>.</li><li>Step functions are thin: they call <code>ClaimsService</code> and assert. No business logic in step code.</li><li>These run on SQLite through <code>bootstrap.build("sqlite")</code>, so they also exercise the real adapter.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>tests/acceptance/features/claim_settlement.feature</span><button type="button" class="copy">Copy</button></figcaption><pre><code>Scenario Outline: Claims that are not paid say why
+  When the holder files a &quot;&lt;loss&gt;&quot; claim for &lt;amount&gt; CAD on &lt;date&gt;
+  And an adjuster assesses it
+  Then the claim is rejected because &quot;&lt;reason&gt;&quot;
+  And no payout is scheduled
+
+  Examples:
+    | loss         | amount  | date       | reason                                   |
+    | theft        | 3000.00 | 2026-06-01 | loss type not covered by the policy      |
+    | water_damage | 500.00  | 2026-06-01 | loss does not exceed the deductible      |
+    | water_damage | 3000.00 | 2027-01-01 | policy not in force on the incident date |</code></pre></figure>
+    <div class="run"><b>Run it</b><code>pytest tests/acceptance -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Write a scenario for a storm claim on a policy that covers storm up to 5 000 with a 1 000 deductible and a 7 000 loss. Add only the Background line you need.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="architecture">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 12</span>
+   <label class="done"><input type="checkbox" id="done-architecture" data-l="architecture"> Done</label></header>
+  <h2>Architecture tests: keep the boundaries honest</h2>
+  <p class="point">The DDD boundaries are rules, so test them. A pull request that couples two contexts, or does I/O in the domain, fails.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>DDD codebases rarely collapse in one go. They erode one convenient import at a time. import-linter turns the context map into contracts; small AST checks cover what it can’t express, such as reading the clock.</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>Independence</b>: Policy, Claims and Payout don’t import each other. The one allowed exception is the ACL, listed by name.</li><li><b>Layers</b>: in Claims, adapters → application → ports → domain. Imports only point inward.</li><li><b>No I/O in domains</b>: no <code>sqlite3</code>, <code>json</code>, <code>os</code> or <code>logging</code> in any domain module.</li><li><b>No hidden inputs</b>: an AST scan forbids <code>date.today()</code>, <code>datetime.now()</code>, <code>random</code> and <code>uuid</code> in domain code. Time and ids are passed in, so rules stay deterministic.</li><li><b>Prove each rule fails.</b> This project injected <code>from claims_qa.policy.domain import Peril</code> and <code>import json</code> into the claims domain: two contracts broke, then the change was reverted (finding F-02).</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>pyproject.toml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>[[tool.importlinter.contracts]]
+name = &quot;Bounded contexts are independent (only adapters and bootstrap may cross)&quot;
+type = &quot;independence&quot;
+modules = [&quot;claims_qa.policy&quot;, &quot;claims_qa.payout&quot;, &quot;claims_qa.claims&quot;]
+ignored_imports = [&quot;claims_qa.claims.adapters.policy_acl -&gt; claims_qa.policy.domain&quot;]
+
+[[tool.importlinter.contracts]]
+name = &quot;Claims is layered: adapters &gt; application &gt; ports &gt; domain&quot;
+type = &quot;layers&quot;
+layers = [&quot;claims_qa.claims.adapters&quot;, &quot;claims_qa.claims.application&quot;,
+          &quot;claims_qa.claims.ports&quot;, &quot;claims_qa.claims.domain&quot;]</code></pre></figure>
+    <div class="run"><b>Run it</b><code>lint-imports &amp;&amp; pytest tests/architecture -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Add <code>from datetime import date</code> and <code>today = date.today()</code> to <code>Claim.file</code> as a default report date. Which test fails, and how would you design it instead?</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="mutation">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 13</span>
+   <label class="done"><input type="checkbox" id="done-mutation" data-l="mutation"> Done</label></header>
+  <h2>Mutation testing: test the tests</h2>
+  <p class="point">mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s first run killed <b>179 of 253</b> mutants (71%). The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.</p>
+    <h3>Step by step</h3><ol class="steps"><li>Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.</li><li>Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.</li><li>The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.</li><li>Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.</li><li>Run it nightly, not on every pull request. Track the score and never lower it.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>mutmut run
+mutmut results | grep survived
+mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_22&quot;
+#  -        self.rejection_reason = reason
+#  +        self.rejection_reason = None</code></pre></figure>
+    <div class="run"><b>Run it</b><code>mutmut run &amp;&amp; mutmut results</code></div>
+    <div class="ex"><b>Your turn</b><p>Kill the <code>assess__mutmut_22</code> survivor with one assertion in <code>test_rejection_gives_a_reason</code>. Re-run mutmut and confirm it moves from survived to killed.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="ci">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 14</span>
+   <label class="done"><input type="checkbox" id="done-ci" data-l="ci"> Done</label></header>
+  <h2>Put it in CI: fast on every push, deep every night</h2>
+  <p class="point">Run architecture rules and the full suite on each pull request, and the slow checks every night.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 152 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.</li><li><code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.</li><li><b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut, with the score written to the run summary.</li><li>After you push, open the repository’s <b>Actions</b> tab and check that the first run is green.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>.github/workflows/ci.yml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>jobs:
+  tests:
+    strategy: { matrix: { python: [&quot;3.11&quot;, &quot;3.13&quot;] } }
+    env: { HYPOTHESIS_PROFILE: ci }
+    steps:
+      - run: pip install -e &quot;.[test]&quot;
+      - name: Architecture rules
+        run: lint-imports
+      - run: pytest --cov --cov-report=term-missing --junitxml=report.xml
+  nightly:
+    if: github.event_name == &#x27;schedule&#x27; || github.event_name == &#x27;workflow_dispatch&#x27;
+    env: { HYPOTHESIS_PROFILE: nightly }</code></pre></figure>
+    <div class="run"><b>Run it</b><code>git push   # then open the Actions tab</code></div>
+    <div class="ex"><b>Your turn</b><p>Add a step that fails the nightly job if the mutation score drops below 70%. Where should the threshold live so you can raise it as you kill survivors?</p></div>
+   </div>
+  </div>
+ </div>
+</section></main>
+<footer class="band">
+ <div class="wrap">
+  <h2>Where to go next</h2>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4 and 13 change real code. When you finish, re-run <code>mutmut run</code> and compare the score with the 71% baseline in <code>docs/findings.md</code>.</p>
+  <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
+ </div>
+</footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const LIMITS={water_damage:10000,fire:250000,storm:20000,theft:null};
+const STATES=['filed','under_review','approved','paid','rejected','withdrawn'];
+const END=new Set(['paid','rejected','withdrawn']);
+let st=null,payable=null,n=0;
+const fmt=v=>Number(v).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+function line(cls,txt){const d=document.createElement('div');d.className=cls;d.textContent=txt;$('log').appendChild(d);$('log').scrollTop=1e9}
+function flow(){
+ $('flow').innerHTML=STATES.map((s,i)=>`<span class="state${END.has(s)?' end':''}${st===s?' on':''}">${s.replace('_',' ')}</span>${i<3?'<span class="arrow">→</span>':i===3?'<span class="arrow">·</span>':''}`).join('');
+ $('pay').textContent=payable==null?'–':fmt(payable)+' CAD';
+}
+function refuse(action){line('no',`✗ InvalidTransition: cannot ${action} a claim that is ${st??'not filed'}`)}
+function settle(){
+ const c=Math.round(+$('s-claimed').value*100)/100,d=Math.round(+$('s-ded').value*100)/100,lim=LIMITS[$('s-loss').value];
+ if(!$('s-force').checked)return[0,'policy not in force on the incident date'];
+ if(lim==null)return[0,'loss type not covered by the policy'];
+ const p=Math.max(0,Math.min(c,lim)-d);
+ return p===0?[0,'loss does not exceed the deductible']:[Math.round(p*100)/100,null];
+}
+const CMD={
+ file(){if(st)return refuse('file');const c=+$('s-claimed').value;
+  if(!(c>0))return line('no','✗ ClaimRuleViolation: claimed amount must be positive');
+  n++;st='filed';payable=null;line('ev',`ClaimFiled(claim_id="C-${n}", loss_type=${$('s-loss').value}, claimed=${fmt(c)} CAD)`)},
+ review(){if(st!=='filed')return refuse('start review');st='under_review';line('ev',`ReviewStarted(claim_id="C-${n}", adjuster="adj-1")`)},
+ assess(){if(st!=='under_review')return refuse('assess');const[p,r]=settle();
+  if(r){st='rejected';line('ev',`ClaimRejected(claim_id="C-${n}", reason="${r}")`)}
+  else{st='approved';payable=p;line('ev',`ClaimApproved(claim_id="C-${n}", payable=${fmt(p)} CAD)`);line('dim',`  → published claims.claim_approved v1 → Payout schedules ${fmt(p)} CAD`)}},
+ pay(){if(st==='paid')return line('dim','· duplicate confirmation PAY-1: no-op, no event (idempotent)');
+  if(st!=='approved')return refuse('mark as paid');st='paid';line('ev',`ClaimPaid(claim_id="C-${n}", payment_ref="PAY-1")`)},
+ withdraw(){if(st!=='filed'&&st!=='under_review')return refuse('withdraw');st='withdrawn';line('ev',`ClaimWithdrawn(claim_id="C-${n}")`)},
+ reset(){st=null;payable=null;$('log').textContent='';line('dim','# ready: set the terms, then File claim')}
+};
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{CMD[b.dataset.c]();flow()}));
+CMD.reset();CMD.file();CMD.review();flow();
+
+/* copy buttons */
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.closest('figure').querySelector('code').textContent);b.textContent='Copied'}
+ catch(_){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1600)}));
+
+/* progress, kept in this browser only */
+const boxes=[...document.querySelectorAll('.done input')];
+let saved={};try{saved=JSON.parse(localStorage.getItem('ddd-course-done')||'{}')}catch(_){}
+function prog(){const d=boxes.filter(b=>b.checked).length;$('prog').style.width=(100*d/boxes.length)+'%';
+ boxes.forEach(b=>{const a=document.querySelector(`.navin a[href="#${b.dataset.l}"]`);if(a)a.classList.toggle('done',b.checked)})}
+boxes.forEach(b=>{b.checked=!!saved[b.dataset.l];b.addEventListener('change',()=>{saved[b.dataset.l]=b.checked;
+ try{localStorage.setItem('ddd-course-done',JSON.stringify(saved))}catch(_){}prog()})});
+prog();
+}
+</script>
+</body>
+</html>

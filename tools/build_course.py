@@ -1,0 +1,448 @@
+"""Builds docs/course/index.html: lessons on testing this domain. Run: python tools/build_course.py"""
+
+from html import escape as e
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+L = []  # lessons: dict(id, title, point, why, steps, code=[(file, snippet)], run, exercise)
+
+
+def lesson(**kw):
+    L.append(kw)
+
+
+lesson(
+    id="setup", title="Set up the project and its repository",
+    point="Every lesson runs real tests, so first get the code, a virtual environment and a GitHub repository.",
+    why="A test you cannot run is an opinion. Setting up once, the same way CI does, means every result in the later lessons is one you saw yourself.",
+    steps=[
+        "Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.",
+        "Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.",
+        "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
+        "Make a virtual environment so the tools of this project never mix with another’s.",
+        "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
+        "Run everything once. You should see <b>152 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+    ],
+    code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
+git push -u origin main
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
+pip install -e ".[test]"
+pytest -q                        # 152 passed""")],
+    run="pytest -q",
+    exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
+)
+
+lesson(
+    id="domain", title="Learn the domain before you test it",
+    point="Tests in DDD are written in the business’s words. Learn the three contexts and the one rule that matters most.",
+    why="The most expensive bug is a test that checks the wrong rule perfectly. In DDD the model is built from the language of domain experts, the <i>ubiquitous language</i>, so the tests must use it too. If a claims handler cannot read a test name, the test is probably about the code, not the business.",
+    steps=[
+        "<b>Policy</b> context: what the insurer promised. Period, a limit per peril (fire, water, theft, storm), one deductible, cancellation.",
+        "<b>Claims</b> context: the <code>Claim</code> aggregate. It moves <i>filed → under review → approved → paid</i>, or ends <i>rejected</i> or <i>withdrawn</i>.",
+        "<b>Payout</b> context: pays approved claims. It knows claims only from a message, never from their code.",
+        "The <b>settlement rule</b>: payable = min(claimed, limit) − deductible. If nothing is payable, the claim is rejected with a reason.",
+        "Notice the translation: Policy says <i>water</i>, Claims says <i>water damage</i>. Two words for one thing is normal between contexts. An <b>anti-corruption layer</b> (ACL) maps them in one place.",
+        "Try the simulator at the top of this page: file a claim, review it, assess it, and watch which events it records.",
+    ],
+    code=[("src/claims_qa/claims/domain.py", """def settle(claimed: Money, terms: CoverageTerms) -> tuple[Money, str | None]:
+    if not terms.in_force:
+        return Money.zero(claimed.currency), "policy not in force on the incident date"
+    if terms.limit is None:
+        return Money.zero(claimed.currency), "loss type not covered by the policy"
+    payable = (claimed.min(terms.limit) - terms.deductible).floor_at_zero()
+    if payable.is_zero:
+        return payable, "loss does not exceed the deductible"
+    return payable, None""")],
+    run="python -c \"import claims_qa.claims.domain as d; print(list(d.ClaimStatus))\"",
+    exercise="Using only the rule, work out the payable amount for a 12 000 CAD water claim on a policy with a 10 000 limit and a 500 deductible. Then check it in the simulator.",
+)
+
+lesson(
+    id="value-objects", title="Value objects: test equality, immutability and their own rules",
+    point="A value object is defined by its value. Test that two equal values are equal, that nothing can change one, and that it refuses invalid values.",
+    why="<code>Money</code> is used in every rule of every context. A bug here (float rounding, adding CAD to USD) spreads everywhere and is hard to trace. Value objects are also the cheapest thing to test: no setup, no state.",
+    steps=[
+        "<b>Equality by value:</b> <code>Money.of(\"10.00\") == Money.of(10)</code>, but they are two objects.",
+        "<b>Immutability:</b> assigning to <code>amount</code> must raise. The dataclass is <code>frozen=True</code>.",
+        "<b>Self-validation:</b> a value object can’t exist in an invalid state. Bad currency codes and NaN are refused at construction.",
+        "<b>Domain arithmetic:</b> rounding is <i>half-even</i> (banker’s rounding) to the cent, and mixing currencies raises <code>CurrencyMismatch</code>.",
+        "Use <code>@pytest.mark.parametrize</code> for the invalid inputs: one test, many cases, each reported on its own.",
+    ],
+    code=[("tests/unit/test_money.py", """def test_never_mixes_currencies():
+    with pytest.raises(CurrencyMismatch):
+        Money.of(1, "CAD") + Money.of(1, "USD")
+
+@pytest.mark.parametrize("code", ["cad", "CA", "CADX", "C4D", ""])
+def test_rejects_bad_currency_codes(code):
+    with pytest.raises(ValueError):
+        Money.of(1, code)
+
+def test_rounds_to_cents_half_even():
+    assert Money.of("0.125").amount == Decimal("0.12")
+    assert Money.of("0.135").amount == Decimal("0.14")""")],
+    run="pytest tests/unit/test_money.py -v",
+    exercise="Add a parametrised case proving <code>Money.of(\"1\", \"USD\") != Money.of(\"1\", \"CAD\")</code>. Should it be <i>not equal</i> or should it raise? Decide, write the test, and justify it in the test name.",
+)
+
+lesson(
+    id="aggregates", title="Aggregates: Given, When, Then on domain events",
+    point="Test an aggregate by what it records, its domain events, not by its private fields.",
+    why="An aggregate guards its business rules. Its observable output is the events it records: <code>ClaimFiled</code>, <code>ClaimApproved</code>, and so on. Tests that assert on events survive refactoring of the internals, and read like the business: “given an approved claim, when payment is confirmed, then ClaimPaid”.",
+    steps=[
+        "<b>Given</b>: build a claim in the state you need with a <b>test data builder</b>. The builder only calls public methods (<code>file → start_review → assess</code>). It never sets <code>status</code> directly, so every claim a test sees is one the real code could produce.",
+        "The builder calls <code>pull_events()</code> once the set-up is done, so the history doesn’t leak into the assertion.",
+        "<b>When</b>: send one command.",
+        "<b>Then</b>: assert the exact list of events, or that the command was refused <i>and nothing changed</i>.",
+        "Name only what matters to the test: <code>a_claim().claiming(5000).in_state(UNDER_REVIEW)</code>. Everything else has a valid default.",
+    ],
+    code=[("tests/builders.py", """def build(self) -> Claim:
+    \"\"\"Reach the target state through the public API, never by setting fields.\"\"\"
+    claim = Claim.file(self.claim_id, self.policy_id, self.loss_type,
+                       self.incident_date, self.reported_date, self.claimed)
+    if self.target is not ClaimStatus.FILED:
+        claim.start_review("adj-1")
+        ...
+    claim.pull_events()  # history is set-up, not what the test asserts
+    return claim"""),
+          ("tests/unit/test_claim_lifecycle.py", """def test_approval_pays_claimed_minus_deductible(self):
+    claim = a_claim().claiming(5000).in_state(S.UNDER_REVIEW).build()      # Given
+    claim.assess(terms(limit=cad(10000), deductible=cad(500)))             # When
+    assert claim.pull_events() == [ClaimApproved("C-1", "POL-1", cad(4500))]  # Then""")],
+    run="pytest tests/unit/test_claim_lifecycle.py -v",
+    exercise="Write <code>test_withdrawn_claim_records_no_payable</code>: given a claim under review, when it is withdrawn, then exactly <code>[ClaimWithdrawn(\"C-1\")]</code> is recorded and <code>payable</code> is still <code>None</code>.",
+)
+
+lesson(
+    id="transitions", title="The transition table: every state, every command",
+    point="List the allowed moves once. Test that each one works, and that every other pair is refused with no side effect.",
+    why="Hand-written lifecycle tests cover the paths someone thought of. A table covers all of them: 6 states × 4 commands = 24 cases from a dozen lines. A refused command must not change state or record an event. That half of the rule is the one most suites forget.",
+    steps=[
+        "Write the commands as a dict of small lambdas.",
+        "Write <code>ALLOWED</code> as a set of (state, command) pairs. This set <i>is</i> the specification, and a claims handler can review it.",
+        "Parametrise over every state and every command.",
+        "Allowed: exactly one event. Not allowed: <code>InvalidTransition</code>, the same status as before, and no events.",
+    ],
+    code=[("tests/unit/test_claim_lifecycle.py", """ALLOWED = {
+    (S.FILED, "start_review"), (S.FILED, "withdraw"),
+    (S.UNDER_REVIEW, "assess"), (S.UNDER_REVIEW, "withdraw"),
+    (S.APPROVED, "mark_paid"),
+}
+
+@pytest.mark.parametrize("state", list(S))
+@pytest.mark.parametrize("command", list(COMMANDS))
+def test_transition_table(state, command):
+    claim = a_claim().in_state(state).build()
+    if (state, command) in ALLOWED:
+        COMMANDS[command](claim)
+        assert len(claim.pull_events()) == 1
+    else:
+        with pytest.raises(InvalidTransition):
+            COMMANDS[command](claim)
+        assert claim.status is state, "a refused command must not change state"
+        assert claim.pull_events() == []""")],
+    run="pytest tests/unit/test_claim_lifecycle.py -k transition_table -v",
+    exercise="The business adds a rule: a rejected claim can be <b>reopened</b> back to under review. Add <code>reopen</code> to <code>COMMANDS</code> and <code>ALLOWED</code> <i>first</i>, watch the tests fail, then implement <code>Claim.reopen()</code> until they pass.",
+)
+
+lesson(
+    id="boundaries", title="Boundary values for a domain service",
+    point="Business rules break at their edges. Test each edge, one cent on each side.",
+    why="<code>settle</code> has two edges: the deductible and the limit. The classic bugs are <code>&lt;</code> instead of <code>&lt;=</code> and an off-by-one-cent. A table of examples at 499.99, 500.00, 500.01, 9 999.99, 10 000.00 and 10 000.01 catches both, and reads like a page from the claims manual.",
+    steps=[
+        "For each edge, pick just below, exactly on, and just above.",
+        "Write the expected payable <i>and</i> the expected reason. A wrong reason is a bug, even when the amount is right.",
+        "Add the special cases separately: zero deductible, an uncovered loss type, a policy not in force.",
+        "Check which rule wins when two apply. Here, “not in force” comes before “not covered”.",
+    ],
+    code=[("tests/unit/test_settlement.py", """@pytest.mark.parametrize("claimed, expected_payable, expected_reason", [
+    ("499.99",   "0.00",    "loss does not exceed the deductible"),
+    ("500.00",   "0.00",    "loss does not exceed the deductible"),
+    ("500.01",   "0.01",    None),
+    ("10000.00", "9500.00", None),
+    ("10000.01", "9500.00", None),   # capped at the limit
+])
+def test_boundaries(claimed, expected_payable, expected_reason):
+    payable, reason = settle(cad(claimed), terms(limit=LIMIT, deductible=DED))
+    assert payable == cad(expected_payable)
+    assert reason == expected_reason""")],
+    run="pytest tests/unit/test_settlement.py -v",
+    exercise="Use the simulator to find the smallest claim that is approved when the deductible is 750. Add that row and the row one cent below it to the table.",
+)
+
+lesson(
+    id="properties", title="Property-based testing: rules for every input",
+    point="Instead of picking examples, state what must always be true and let Hypothesis search for a counter-example.",
+    why="Examples test what you thought of. Properties test what you didn’t. Hypothesis generates hundreds of inputs, and when one fails it <i>shrinks</i> it to the smallest failing case, so the report is a minimal example rather than a random one.",
+    steps=[
+        "Write <b>strategies</b> that generate valid domain values: <code>positive_money</code>, <code>coverage_terms()</code>. Build values from cents, so they are always valid <code>Money</code>.",
+        "State properties in business words: <i>never pays more than claimed or the limit</i>, <i>never negative</i>, <i>rejected exactly when nothing is payable</i>.",
+        "<b>Metamorphic</b> properties compare two runs: claiming more never pays less, and a bigger deductible never pays more.",
+        "Prefer <i>building</i> the case you want over filtering random ones with <code>assume()</code>. This project hit Hypothesis’s <code>filter_too_much</code> health check and fixed it by constructing <i>deductible &lt; limit ≤ claimed</i> directly.",
+        "Use profiles: 100 examples locally, 300 derandomised in CI (the same inputs every run, so no flaky builds), 5 000 nightly.",
+    ],
+    code=[("tests/property/test_settlement_properties.py", """@given(positive_money, coverage_terms())
+def test_never_pays_more_than_claimed_or_the_limit(claimed, terms):
+    payable, _ = settle(claimed, terms)
+    assert payable <= claimed
+    if terms.limit is not None:
+        assert payable <= terms.limit
+
+@given(positive_money, positive_money, coverage_terms())
+def test_claiming_more_never_pays_less(a, b, terms):
+    lo, hi = (a, b) if a <= b else (b, a)
+    assert settle(lo, terms)[0] <= settle(hi, terms)[0]""")],
+    run="HYPOTHESIS_PROFILE=nightly pytest tests/property/test_settlement_properties.py",
+    exercise="Break the rule on purpose: in <code>settle</code>, drop <code>.floor_at_zero()</code>. Run the properties and read the shrunk counter-example Hypothesis prints. Restore the line.",
+)
+
+lesson(
+    id="stateful", title="Stateful testing: random journeys through the lifecycle",
+    point="Let Hypothesis drive a claim with random command sequences and check it against a tiny reference model after every step.",
+    why="Some bugs need a sequence: review, withdraw, then pay. A <code>RuleBasedStateMachine</code> explores those sequences, and <b>invariants</b> are checked after every step, not just at the end.",
+    steps=[
+        "Each <code>@rule</code> is one command. A <code>@precondition</code> stops commands before a claim exists.",
+        "A small <b>reference model</b>, a dict of state → next state, says what each command should do. It is far simpler than the real aggregate, which is the point.",
+        "<b>Invariants</b>: the status matches the model; terminal states never change; exactly one event per state change; the approved amount never exceeds the claim.",
+        "When it fails, Hypothesis prints the shortest sequence of steps that reproduces the bug, ready to paste into a regular test.",
+    ],
+    code=[("tests/property/test_claim_state_machine.py", """MODEL = {
+    "start_review": {S.FILED: S.UNDER_REVIEW},
+    "withdraw": {S.FILED: S.WITHDRAWN, S.UNDER_REVIEW: S.WITHDRAWN},
+    "mark_paid": {S.APPROVED: S.PAID},
+}
+
+@invariant()
+def terminal_states_are_final(self):
+    for i, s in enumerate(self.history):
+        if s in TERMINAL:
+            assert all(t is s for t in self.history[i:]), self.history
+
+@invariant()
+def one_event_per_state_change(self):
+    changes = sum(1 for a, b in zip(self.history, self.history[1:]) if a is not b)
+    if self.history:
+        assert len(self.events) == changes + 1  # +1 for ClaimFiled""")],
+    run="pytest tests/property/test_claim_state_machine.py -v",
+    exercise="Introduce a bug: let <code>withdraw()</code> also be allowed from APPROVED. Which invariant fails first, and what is the shortest sequence Hypothesis finds?",
+)
+
+lesson(
+    id="repositories", title="Repository contract tests: make the fake trustworthy",
+    point="Run one test suite against every repository adapter. If the in-memory fake passes the same contract as SQLite, fast tests that use the fake can be trusted.",
+    why="Fakes make unit and acceptance tests fast. But a fake that behaves differently from real storage is a lie: tests pass and production fails. The classic case is a fake that returns the stored object itself, so changes “persist” without <code>save()</code>.",
+    steps=[
+        "A parametrised fixture yields each adapter: <code>params=[\"memory\", \"sqlite\"]</code>. Every test runs twice.",
+        "Round-trip every lifecycle state and compare with dataclass equality, which checks every field.",
+        "Check that <code>get()</code> returns a <b>copy</b>: change the loaded claim without saving, then load again.",
+        "Check <b>optimistic concurrency</b>: Alice and Bob load version 1, Alice saves, and Bob’s save must raise <code>ConcurrencyConflict</code>. That is the lost-update problem.",
+        "Check money keeps exact cents through serialisation.",
+    ],
+    code=[("tests/contract/test_repository_contract.py", """@pytest.fixture(params=["memory", "sqlite"])
+def repo(request):
+    if request.param == "memory":
+        yield InMemoryClaimRepository()
+    else:
+        conn = sqlite3.connect(":memory:")
+        yield SqliteClaimRepository(conn)
+        conn.close()
+
+def test_lost_update_is_detected(repo):
+    repo.add(a_claim().build())
+    alice, bob = repo.get("C-1"), repo.get("C-1")
+    alice.start_review("alice"); repo.save(alice)
+    bob.withdraw()
+    with pytest.raises(ConcurrencyConflict):
+        repo.save(bob)""")],
+    run="pytest tests/contract/test_repository_contract.py -v",
+    exercise="Break the fake: delete the version check from <code>InMemoryClaimRepository.save</code>. Which contract test now fails for the memory adapter while SQLite still passes, and what production bug would the fake have hidden?",
+)
+
+lesson(
+    id="contracts", title="Contracts between contexts: the published language",
+    point="Contexts talk through a versioned message with a JSON Schema. The producer proves it only sends valid messages; the consumer proves it accepts every valid one.",
+    why="Claims and Payout are deployed and changed separately. If Claims renames <code>payable</code> or sends the amount as a number, Payout breaks in production. A <b>consumer-driven contract</b> makes both teams test against the same agreement, <code>claim_approved.v1.json</code>, and fail in CI instead.",
+    steps=[
+        "Only events other contexts need are published. <code>ClaimFiled</code> and <code>ClaimPaid</code> stay inside Claims, and a test proves it.",
+        "<b>Producer side</b>: generate approvals with Hypothesis, translate them, and validate each against the schema.",
+        "<b>Consumer side</b>: generate every message the schema allows and feed it to <code>PayoutService</code>. The generator is validated too, so it can’t drift outside the contract.",
+        "<b>Breaking shapes</b>: a missing field, a numeric amount, one decimal place, an extra field, and v2 must all be refused.",
+        "Payout is <b>idempotent</b>: delivery is at-least-once, so the same message twice gives one payout.",
+    ],
+    code=[("tests/contract/test_published_language.py", """@given(ids, ids, positive_money, currencies)
+def test_producer_messages_match_the_schema(cid, pid, payable, cur):
+    msg = to_message(ClaimApproved(cid, pid, Money(payable.amount, cur)))
+    assert not list(validator.iter_errors(msg))
+
+@given(schema_valid_messages)
+def test_consumer_accepts_every_schema_valid_message(msg):
+    validator.validate(msg)      # the generator must stay inside the contract
+    payout = PayoutService().on_message(msg)
+    assert str(payout.amount.amount) == msg["payable"]["amount"]""")],
+    run="pytest tests/contract/test_published_language.py -v",
+    exercise="Claims wants to add an optional <code>adjuster</code> field. Is that a breaking change under this schema? Run the tests to find out, then decide: v1 with a new optional field, or v2?",
+)
+
+lesson(
+    id="integration", title="Integration through the composition root",
+    point="Wire all three contexts with the real bootstrap and run whole business flows, on both storage adapters.",
+    why="Each piece can pass alone and still be wired wrong: the ACL maps the wrong peril, or the bus never reaches Payout. A few end-to-end flows through <code>bootstrap.build()</code> catch wiring errors. Keep them few, because the rules are already tested lower down.",
+    steps=[
+        "<code>bootstrap.py</code> is the only module that sees every context. Tests build the app through it, exactly as production would.",
+        "Happy path: file → review → assess → payout scheduled → payout sent → payment confirmed. Check the event order.",
+        "Rejected claim: no payout appears.",
+        "Unknown policy: the error is reported, never guessed.",
+        "Duplicate payment confirmation: no new events are published.",
+    ],
+    code=[("tests/integration/test_end_to_end_flow.py", """def test_approved_claim_flows_to_a_payout_and_back(app):
+    app.claims.file_claim("C-1", "POL-1", LossType.WATER_DAMAGE,
+                          date(2026, 6, 1), date(2026, 6, 2), cad(3000))
+    app.claims.start_review("C-1", "adj-1")
+    app.claims.assess("C-1")
+    payout = app.payouts.payouts["C-1"]
+    assert payout.amount == cad(2500)
+    app.claims.confirm_payment("C-1", payout.send())
+    assert [type(e).__name__ for e in app.bus.events] == [
+        "ClaimFiled", "ReviewStarted", "ClaimApproved", "ClaimPaid"]""")],
+    run="pytest tests/integration -v",
+    exercise="Add a flow where the policy is cancelled before the incident date. Which context should own that check, and does your test prove it?",
+)
+
+lesson(
+    id="bdd", title="BDD in the ubiquitous language",
+    point="Write the rules a claims handler would recognise as Gherkin scenarios, and run them against the real application.",
+    why="Gherkin is useful when people outside engineering read the scenarios. Here they double as living documentation of the settlement rules. A Scenario Outline turns the rejection reasons into one readable table.",
+    steps=[
+        "A <b>Background</b> sets up the policy once for every scenario.",
+        "Steps use the domain’s words: <i>files a claim</i>, <i>an adjuster assesses it</i>, <i>approved for</i>. Not <i>clicks</i> or <i>posts</i>.",
+        "Step functions are thin: they call <code>ClaimsService</code> and assert. No business logic in step code.",
+        "These run on SQLite through <code>bootstrap.build(\"sqlite\")</code>, so they also exercise the real adapter.",
+    ],
+    code=[("tests/acceptance/features/claim_settlement.feature", """Scenario Outline: Claims that are not paid say why
+  When the holder files a "<loss>" claim for <amount> CAD on <date>
+  And an adjuster assesses it
+  Then the claim is rejected because "<reason>"
+  And no payout is scheduled
+
+  Examples:
+    | loss         | amount  | date       | reason                                   |
+    | theft        | 3000.00 | 2026-06-01 | loss type not covered by the policy      |
+    | water_damage | 500.00  | 2026-06-01 | loss does not exceed the deductible      |
+    | water_damage | 3000.00 | 2027-01-01 | policy not in force on the incident date |""")],
+    run="pytest tests/acceptance -v",
+    exercise="Write a scenario for a storm claim on a policy that covers storm up to 5 000 with a 1 000 deductible and a 7 000 loss. Add only the Background line you need.",
+)
+
+lesson(
+    id="architecture", title="Architecture tests: keep the boundaries honest",
+    point="The DDD boundaries are rules, so test them. A pull request that couples two contexts, or does I/O in the domain, fails.",
+    why="DDD codebases rarely collapse in one go. They erode one convenient import at a time. import-linter turns the context map into contracts; small AST checks cover what it can’t express, such as reading the clock.",
+    steps=[
+        "<b>Independence</b>: Policy, Claims and Payout don’t import each other. The one allowed exception is the ACL, listed by name.",
+        "<b>Layers</b>: in Claims, adapters → application → ports → domain. Imports only point inward.",
+        "<b>No I/O in domains</b>: no <code>sqlite3</code>, <code>json</code>, <code>os</code> or <code>logging</code> in any domain module.",
+        "<b>No hidden inputs</b>: an AST scan forbids <code>date.today()</code>, <code>datetime.now()</code>, <code>random</code> and <code>uuid</code> in domain code. Time and ids are passed in, so rules stay deterministic.",
+        "<b>Prove each rule fails.</b> This project injected <code>from claims_qa.policy.domain import Peril</code> and <code>import json</code> into the claims domain: two contracts broke, then the change was reverted (finding F-02).",
+    ],
+    code=[("pyproject.toml", """[[tool.importlinter.contracts]]
+name = "Bounded contexts are independent (only adapters and bootstrap may cross)"
+type = "independence"
+modules = ["claims_qa.policy", "claims_qa.payout", "claims_qa.claims"]
+ignored_imports = ["claims_qa.claims.adapters.policy_acl -> claims_qa.policy.domain"]
+
+[[tool.importlinter.contracts]]
+name = "Claims is layered: adapters > application > ports > domain"
+type = "layers"
+layers = ["claims_qa.claims.adapters", "claims_qa.claims.application",
+          "claims_qa.claims.ports", "claims_qa.claims.domain"]""")],
+    run="lint-imports && pytest tests/architecture -v",
+    exercise="Add <code>from datetime import date</code> and <code>today = date.today()</code> to <code>Claim.file</code> as a default report date. Which test fails, and how would you design it instead?",
+)
+
+lesson(
+    id="mutation", title="Mutation testing: test the tests",
+    point="mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.",
+    why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project’s first run killed <b>179 of 253</b> mutants (71%). The survivors are listed in <code>docs/findings.md</code> (F-01), and one is a real gap.",
+    steps=[
+        "Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.",
+        "Read survivors with <code>mutmut show &lt;name&gt;</code>. Sort them: real gap, unpinned behaviour (such as error text), or an <i>equivalent</i> mutant that can’t change behaviour.",
+        "The real gap: <code>self.rejection_reason = None</code> survives because unit tests assert the event, not the stored reason.",
+        "Error messages are written for claims handlers, so they are behaviour. Pin them with <code>pytest.raises(..., match=...)</code>.",
+        "Run it nightly, not on every pull request. Track the score and never lower it.",
+    ],
+    code=[("terminal", """mutmut run
+mutmut results | grep survived
+mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_22"
+#  -        self.rejection_reason = reason
+#  +        self.rejection_reason = None""")],
+    run="mutmut run && mutmut results",
+    exercise="Kill the <code>assess__mutmut_22</code> survivor with one assertion in <code>test_rejection_gives_a_reason</code>. Re-run mutmut and confirm it moves from survived to killed.",
+)
+
+lesson(
+    id="ci", title="Put it in CI: fast on every push, deep every night",
+    point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
+    why="Tests only protect what they run on. Split by cost: the 152 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    steps=[
+        "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
+        "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",
+        "<b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut, with the score written to the run summary.",
+        "After you push, open the repository’s <b>Actions</b> tab and check that the first run is green.",
+    ],
+    code=[(".github/workflows/ci.yml", """jobs:
+  tests:
+    strategy: { matrix: { python: ["3.11", "3.13"] } }
+    env: { HYPOTHESIS_PROFILE: ci }
+    steps:
+      - run: pip install -e ".[test]"
+      - name: Architecture rules
+        run: lint-imports
+      - run: pytest --cov --cov-report=term-missing --junitxml=report.xml
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    env: { HYPOTHESIS_PROFILE: nightly }""")],
+    run="git push   # then open the Actions tab",
+    exercise="Add a step that fails the nightly job if the mutation score drops below 70%. Where should the threshold live so you can raise it as you kill survivors?",
+)
+
+# ---------------------------------------------------------------- render
+
+nav = "".join(f'<a href="#{x["id"]}">{i}. {e(x["title"].split(":")[0])}</a>' for i, x in enumerate(L))
+
+
+def code_block(f, s):
+    return (f'<figure class="code"><figcaption><span>{e(f)}</span>'
+            f'<button type="button" class="copy">Copy</button></figcaption><pre><code>{e(s)}</code></pre></figure>')
+
+
+sections = []
+for i, x in enumerate(L):
+    steps = "".join(f"<li>{s}</li>" for s in x["steps"])
+    codes = "".join(code_block(f, s) for f, s in x["code"])
+    sections.append(f"""
+<section class="band lesson" id="{x['id']}">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson {i}</span>
+   <label class="done"><input type="checkbox" id="done-{x['id']}" data-l="{x['id']}"> Done</label></header>
+  <h2>{e(x['title'])}</h2>
+  <p class="point">{x['point']}</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>{x['why']}</p>
+    <h3>Step by step</h3><ol class="steps">{steps}</ol>
+   </div>
+   <div>{codes}
+    <div class="run"><b>Run it</b><code>{e(x['run'])}</code></div>
+    <div class="ex"><b>Your turn</b><p>{x['exercise']}</p></div>
+   </div>
+  </div>
+ </div>
+</section>""")
+
+html = (ROOT / "tools" / "course_template.html").read_text()
+html = html.replace("{{NAV}}", nav).replace("{{LESSONS}}", "".join(sections)).replace("{{COUNT}}", str(len(L)))
+out = ROOT / "docs" / "course" / "index.html"
+out.write_text(html)
+print(f"wrote {out} ({len(L)} lessons, {len(html)//1024} KB)")
