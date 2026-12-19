@@ -81,3 +81,15 @@ def test_schema_rejects_breaking_shapes(mutate):
     msg = to_message(ClaimApproved("C-1", "P-1", Money.of("4500.00")))
     mutate(msg)
     assert not validator.is_valid(msg)
+
+
+def test_bus_publishes_each_public_event_after_internal_ones():
+    """Internal events are skipped, not a reason to stop: the approval behind them still goes out."""
+    from claims_qa.claims.adapters.messaging import InMemoryBus
+
+    bus, seen = InMemoryBus(), []
+    bus.subscribe(seen.append)
+    approved = ClaimApproved("C-1", "P-1", Money.of("10.00"))
+    bus.publish([ClaimFiled("C-1", "P-1", LossType.FIRE, Money.of(1)), approved])
+    assert bus.messages == seen == [to_message(approved)]
+    assert len(bus.events) == 2

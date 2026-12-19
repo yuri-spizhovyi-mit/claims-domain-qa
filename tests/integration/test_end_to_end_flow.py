@@ -65,3 +65,19 @@ def test_no_op_command_publishes_nothing(app):
     before = len(app.bus.events)
     app.claims.confirm_payment("C-4", "PAY-X")  # duplicate confirmation
     assert len(app.bus.events) == before
+
+
+def test_withdrawal_through_the_service(app):
+    app.claims.file_claim("C-5", "POL-1", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(900))
+    claim = app.claims.withdraw("C-5")
+    assert claim.status is ClaimStatus.WITHDRAWN
+    assert app.claims._repo.get("C-5").status is ClaimStatus.WITHDRAWN  # saved, not just changed
+    assert type(app.bus.events[-1]).__name__ == "ClaimWithdrawn"
+
+
+def test_unknown_policy_error_names_the_policy(app):
+    app.claims.file_claim("C-6", "POL-404", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(10))
+    app.claims.start_review("C-6", "adj-1")
+    with pytest.raises(UnknownPolicy) as raised:
+        app.claims.assess("C-6")
+    assert raised.value.args == ("POL-404",)

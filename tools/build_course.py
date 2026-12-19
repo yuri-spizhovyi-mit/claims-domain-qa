@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>177 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>189 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 177 passed""")],
+pytest -q                        # 189 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -366,7 +366,7 @@ lesson(
     point="mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.",
     why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project started at <b>178 of 253</b> mutants killed (70%), with 152 passing tests and full coverage of the rules. Sorting the 75 survivors into four groups and fixing each group took the domain to <b>249 of 249</b> (100%) (finding F-05).",
     steps=[
-        "Mutation runs only on the domain (<code>source_paths</code>): that is where the rules live, and it keeps the run to about half a minute.",
+        "Start mutation testing on the domain (<code>source_paths</code>), where the rules live. Once it reaches 100% there, widen it to the application service and adapters, and add the suites that test them (contract, integration, acceptance). Here the whole run still takes under 20 seconds locally (finding F-06).",
         "List survivors with <code>mutmut results</code> and read each with <code>mutmut show &lt;name&gt;</code>. Then sort them into groups, because each group has a different fix.",
         "<b>A. Unpinned behaviour (about 45 here).</b> Error messages blanked or changed. They are written for claims handlers, so they are behaviour. One table test now asserts every rule’s exact message, and the transition table asserts <code>cannot &lt;verb&gt; a claim that is &lt;state&gt;</code>.",
         "<b>B. Real gaps (about 20).</b> Tests checked the event but not the stored state: <code>self.payable = None</code> and <code>self.rejection_reason = None</code> survived. <code>Money</code> was never built from a plain number, never rounded under a changed decimal context, and never added in USD. Cancellation on the first and last day of the period was never tried.",
@@ -392,7 +392,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 177 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 189 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",

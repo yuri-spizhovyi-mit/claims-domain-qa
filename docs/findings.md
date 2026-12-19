@@ -73,3 +73,18 @@ the simplification and the two pragmas removed four mutants. Tests: 152 → 177.
 
 **Lesson.** Before this, the suite had 152 passing tests over every rule. Mutation testing showed
 that a third of the domain's small bugs would still have got through.
+
+## F-06: Mutation testing widened to the application service and adapters (2026-12-19)
+
+`source_paths` now also covers `claims/application.py`, `claims/adapters/` and `payout/`, and the
+contract, integration and acceptance suites run against each mutant. First run: **539 of 581
+killed (93%)**, in 19 seconds.
+
+| Group | Survivors | Fix |
+|---|---|---|
+| No tests at all | 5 | `ClaimsService.withdraw` was never called. Integration test added, which also checks the claim was saved. |
+| Real gaps | 9 | The bus could stop at the first internal event (`continue` → `break`) or store `None`; Payout's `payout_id`, `claim_id` and currency were never checked; no non-CAD claim was round-tripped through a repository. Tests added. |
+| Messages and ids | 18 | Repository errors, `UnknownPolicy` and Payout errors now have their ids and text checked. An operator reading a log needs the id. |
+| Equivalent | 10 | Letter case in SQL strings: SQLite ignores case in keywords and names. Those lines are marked `# pragma: no mutate`. |
+
+**Result.** 547 of 547 killed. Tests: 177 → 189. The nightly gate now covers all of it.

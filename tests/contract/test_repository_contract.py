@@ -8,7 +8,7 @@ import pytest
 from claims_qa.claims.adapters.repositories import InMemoryClaimRepository, SqliteClaimRepository
 from claims_qa.claims.domain import ClaimStatus
 from claims_qa.claims.ports import ClaimNotFound, ConcurrencyConflict
-from tests.builders import a_claim, cad, terms
+from tests.builders import ClaimBuilder, a_claim, cad, terms
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -78,3 +78,36 @@ def test_money_keeps_exact_cents(repo):
     claim.pull_events()
     repo.add(claim)
     assert str(repo.get("C-1").payable) == "1234.49 CAD"
+
+
+def test_errors_name_the_claim(repo):
+    """Operators read these in logs: the id must be in them."""
+    with pytest.raises(ClaimNotFound) as raised:
+        repo.get("C-404")
+    assert raised.value.args == ("C-404",)
+    with pytest.raises(ClaimNotFound) as raised:
+        repo.save(a_claim().build())
+    assert raised.value.args == ("C-1",)
+    repo.add(a_claim().build())
+    with pytest.raises(ConcurrencyConflict) as raised:
+        repo.add(a_claim().build())
+    assert str(raised.value) == "claim C-1 already exists"
+
+
+def test_conflict_message_names_the_versions(repo):
+    repo.add(a_claim().build())
+    alice, bob = repo.get("C-1"), repo.get("C-1")
+    alice.start_review("alice")
+    repo.save(alice)
+    bob.withdraw()
+    with pytest.raises(ConcurrencyConflict) as raised:
+        repo.save(bob)
+    assert str(raised.value) in ("claim C-1: stored v2, saving v1", "claim C-1 changed since v1")
+
+
+def test_keeps_the_currency(repo):
+    from claims_qa.shared.money import Money
+
+    claim = ClaimBuilder(claimed=Money.of("75.50", "USD")).build()
+    repo.add(claim)
+    assert repo.get("C-1").claimed == Money.of("75.50", "USD")

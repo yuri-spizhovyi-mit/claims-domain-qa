@@ -70,17 +70,25 @@ class TestPayout:
         assert len(svc.payouts) == 1
         assert first.amount == cad("4500.00")
 
+    def test_payout_records_who_and_what_it_pays(self):
+        payout = PayoutService().on_message({**self.MSG, "payable": {"amount": "12.30", "currency": "USD"}})
+        assert (payout.payout_id, payout.claim_id) == ("P-C-1", "C-1")
+        assert payout.amount == Money.of("12.30", "USD")
+
     def test_ignores_other_message_types(self):
         assert PayoutService().on_message({"type": "claims.something_else"}) is None
 
     def test_refuses_unknown_schema_versions(self):
-        with pytest.raises(UnsupportedMessage):
+        with pytest.raises(UnsupportedMessage) as raised:
             PayoutService().on_message({**self.MSG, "schema_version": 2})
+        assert str(raised.value) == "schema_version 2"
 
     def test_payout_cannot_be_sent_twice_or_be_zero(self):
         p = Payout("P-1", "C-1", cad(1))
         assert p.send() == "PAY-P-1"
-        with pytest.raises(PayoutError):
+        with pytest.raises(PayoutError) as raised:
             p.send()
-        with pytest.raises(PayoutError):
+        assert str(raised.value) == "payout already sent"
+        with pytest.raises(PayoutError) as raised:
             Payout("P-2", "C-2", cad(0))
+        assert str(raised.value) == "a payout must be for a positive amount"

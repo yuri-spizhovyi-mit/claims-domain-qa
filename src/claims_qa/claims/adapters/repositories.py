@@ -41,20 +41,24 @@ class InMemoryClaimRepository:
 
 
 class SqliteClaimRepository:
-    """Optimistic concurrency with a version column and a conditional UPDATE."""
+    """Optimistic concurrency with a version column and a conditional UPDATE.
+
+    SQL lines carry `pragma: no mutate`: mutmut only changes their letter case, and SQLite
+    ignores case in keywords and names, so those mutants are equivalent (finding F-06).
+    """
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
         self._conn.execute(
-            "CREATE TABLE IF NOT EXISTS claims ("
-            " claim_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS claims ("  # pragma: no mutate
+            " claim_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL)"  # pragma: no mutate
         )
 
     def add(self, claim: Claim) -> None:
         try:
             with self._conn:
                 self._conn.execute(
-                    "INSERT INTO claims (claim_id, body, version) VALUES (?, ?, 1)",
+                    "INSERT INTO claims (claim_id, body, version) VALUES (?, ?, 1)",  # pragma: no mutate
                     (claim.claim_id, json.dumps(to_record(claim))),
                 )
         except sqlite3.IntegrityError:
@@ -63,7 +67,7 @@ class SqliteClaimRepository:
 
     def get(self, claim_id: str) -> Claim:
         row = self._conn.execute(
-            "SELECT body, version FROM claims WHERE claim_id = ?", (claim_id,)
+            "SELECT body, version FROM claims WHERE claim_id = ?", (claim_id,)  # pragma: no mutate
         ).fetchone()
         if row is None:
             raise ClaimNotFound(claim_id)
@@ -72,12 +76,12 @@ class SqliteClaimRepository:
     def save(self, claim: Claim) -> None:
         with self._conn:
             cur = self._conn.execute(
-                "UPDATE claims SET body = ?, version = version + 1 WHERE claim_id = ? AND version = ?",
+                "UPDATE claims SET body = ?, version = version + 1 WHERE claim_id = ? AND version = ?",  # pragma: no mutate
                 (json.dumps(to_record(claim)), claim.claim_id, claim.version),
             )
         if cur.rowcount == 0:
             exists = self._conn.execute(
-                "SELECT 1 FROM claims WHERE claim_id = ?", (claim.claim_id,)
+                "SELECT 1 FROM claims WHERE claim_id = ?", (claim.claim_id,)  # pragma: no mutate
             ).fetchone()
             if exists is None:
                 raise ClaimNotFound(claim.claim_id)

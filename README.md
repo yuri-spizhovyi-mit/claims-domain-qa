@@ -41,15 +41,15 @@ rejected with a reason.
 | Consumer-driven contract | `tests/contract/test_published_language.py` | the producer fits the schema; the consumer accepts everything the schema allows |
 | BDD in the ubiquitous language | `tests/acceptance` | rules in the claims team's words (pytest-bdd) |
 | Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
-| Mutation testing | nightly CI | how many injected bugs the domain tests kill (mutmut) |
+| Mutation testing | nightly CI | how many injected bugs the tests kill, in the domain, application service and adapters (mutmut) |
 
 The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-lesson course on testing this domain, with an interactive claim simulator, is in [docs/course/index.html](docs/course/index.html) (built by `tools/build_course.py`).
 
 ## Results
 
-- **177 tests, all passing** in about 2.5 s.
+- **189 tests, all passing** in about 2.5 s.
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 100%**: 249 of 249 mutants killed, up from 70% (178 of 253). The nightly job fails if one survives ([F-01, F-05](docs/findings.md)).
+- **Mutation score 100%** over the domain, application service and adapters: 547 of 547 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06](docs/findings.md)).
 
 ## Run it
 

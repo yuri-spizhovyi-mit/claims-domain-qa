@@ -44,7 +44,7 @@ jobs:
       - run: pip install -e ".[test]"
       - name: Deep property-based run
         run: pytest tests/property
-      - name: Mutation testing (domain only)
+      - name: Mutation testing (domain, application, adapters)
         # Each mutant re-runs the property tests; 5 000 examples per mutant would take hours
         # and kill nothing extra. The deep run above already covers depth. The "mutation"
         # profile also fixes the inputs, so the score is the same on every run (F-03).

@@ -73,6 +73,9 @@ forbidden_modules = ["claims_qa.claims", "claims_qa.policy", "claims_qa.payout",
 
 # --- Mutation testing: domain rules only -----------------------------------------------------
 [tool.mutmut]
-source_paths = ["src/claims_qa/claims/domain.py", "src/claims_qa/shared/money.py", "src/claims_qa/policy/domain.py"]
-pytest_add_cli_args_test_selection = ["tests/unit", "tests/property"]
+source_paths = [
+  "src/claims_qa/claims/domain.py", "src/claims_qa/shared/money.py", "src/claims_qa/policy/domain.py",
+  "src/claims_qa/claims/application.py", "src/claims_qa/claims/adapters", "src/claims_qa/payout",
+]
+pytest_add_cli_args_test_selection = ["tests/unit", "tests/property", "tests/contract", "tests/integration", "tests/acceptance"]
 also_copy = ["tests", "src"]
