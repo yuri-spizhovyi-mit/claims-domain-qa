@@ -83,10 +83,34 @@ jobs:
           printf 'Python=3.13\nHypothesis.profile=ci\nCommit=%s\n' "${GITHUB_SHA::7}" > allure-results/environment.properties
       - name: Generate report
         run: allure generate allure-results --clean -o allure-report
-      - uses: actions/upload-pages-artifact@v5
+      - name: Is GitHub Pages turned on?
+        # Pages is a repository setting. While it is off, deploying fails with a 404 and turned
+        # every run red although all tests passed (finding F-08). Off: attach the report and warn.
+        # Any other API error still fails the job.
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if out=$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>&1); then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" <<<"$out"; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Allure report not deployed::GitHub Pages is off for this repository. Turn it on in Settings > Pages > Source: GitHub Actions. The report is attached to this run as the allure-report artifact."
+          else
+            echo "$out"
+            exit 1
+          fi
+      - if: steps.pages.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: allure-report
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: allure-report
-      - id: deploy
+      - if: steps.pages.outputs.enabled == 'true'
+        id: deploy
         uses: actions/deploy-pages@v5
 
   nightly:

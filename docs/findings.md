@@ -110,3 +110,21 @@ with `payout still reads claims.claim_approved v[1]`.
 
 **Next.** Retire v1: Payout drops it and updates `consumers.json`, then Claims removes it from
 `PUBLISHED_VERSIONS`. The tests enforce that order.
+
+## F-08: A repository setting turned every run red (2026-12-26)
+
+From the push of 332e8c4 (2026-12-19) on, every run on `main` failed: the push run and seven
+nightly runs, each sending a "Run failed" mail. Tests, architecture rules and mutation testing
+passed in every one. The only failing step was `actions/deploy-pages`, with
+`Failed to create deployment (status: 404) ... Ensure GitHub Pages has been enabled`.
+
+**Cause.** GitHub Pages is a repository setting, still off. The workflow treated "the report has
+nowhere to go" as a failure of the build.
+
+**Fix.** The report job first asks the API whether Pages is on. If it is off (404), the job
+attaches the HTML report to the run as the `allure-report` artifact and raises a warning that says
+how to turn Pages on; it deploys once Pages is on, with no further change. Any other API error
+still fails the job, so a real deployment problem can't hide behind the warning.
+
+**Lesson.** A red build should mean the product or the tests are broken. Seven red nights for a
+setting teach people to ignore red.
