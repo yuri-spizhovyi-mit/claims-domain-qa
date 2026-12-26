@@ -34,8 +34,8 @@ def test_approved_claim_flows_to_a_payout_and_back(app):
     assert [type(e).__name__ for e in app.bus.events] == [
         "ClaimFiled", "ReviewStarted", "ClaimApproved", "ClaimPaid",
     ]
-    # Claims still publishes v1 and v2; Payout reads v2 only and makes one payout
-    assert [m["schema_version"] for m in app.bus.messages] == [1, 2]
+    # v1 is retired: one approval, one v2 message, one payout
+    assert [m["schema_version"] for m in app.bus.messages] == [2]
     assert len(app.payouts.payouts) == 1
 
 

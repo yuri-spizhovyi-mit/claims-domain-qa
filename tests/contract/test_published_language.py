@@ -1,12 +1,15 @@
 """Consumer-driven contracts for claims.claim_approved, between Claims (producer) and Payout
-(consumer). Each version has a JSON Schema in claims_qa/contracts; both sides test against it.
+(consumer). Each published version has a JSON Schema in claims_qa/contracts; both sides test
+against it.
 
-v1 -> v2 is a breaking change (the amount moves from a decimal string to integer cents), so it
-is rolled out as expand and contract: Claims publishes both, Payout reads both, and v1 can be
-retired only when contracts/consumers.json shows no consumer reads it.
+v1 -> v2 was a breaking change (the amount moved from a decimal string to integer cents), rolled
+out as expand and contract: Claims published both, Payout moved to v2 and updated
+contracts/consumers.json, then Claims stopped publishing v1 (findings F-07, F-10). The registry
+tests below keep that order for the next change.
 """
 
 import json
+from decimal import Decimal
 from importlib import resources
 
 import pytest
@@ -29,7 +32,7 @@ def schema(version: int) -> Draft202012Validator:
     return Draft202012Validator(json.loads(CONTRACTS.joinpath(f"claim_approved.v{version}.json").read_text()))
 
 
-V = {1: schema(1), 2: schema(2)}
+V = {2: schema(2)}
 CONSUMERS = json.loads(CONTRACTS.joinpath("consumers.json").read_text())["consumers"]
 ids = st.text(st.characters(codec="ascii", categories=["L", "N"]), min_size=1, max_size=12)
 currencies = st.sampled_from(["CAD", "USD", "EUR"])
@@ -59,11 +62,12 @@ def test_producer_publishes_every_version_and_each_matches_its_schema(event):
 
 
 @given(approvals())
-def test_all_versions_of_one_approval_describe_the_same_payment(event):
-    v1, v2 = to_messages(event, versions=(1, 2))
-    assert int(v1["payable"]["amount"].replace(".", "")) == v2["payable"]["amount_minor"]
-    assert v1["payable"]["currency"] == v2["payable"]["currency"]
-    assert (v1["claim_id"], v1["policy_id"]) == (v2["claim_id"], v2["policy_id"])
+def test_v2_carries_the_approved_payment_exactly(event):
+    (v2,) = to_messages(event)
+    assert Decimal(v2["payable"]["amount_minor"]) / 100 == event.payable.amount
+    assert v2["payable"]["currency"] == event.payable.currency
+    assert (v2["claim_id"], v2["policy_id"]) == (event.claim_id, event.policy_id)
+    assert (v2["loss_type"], v2["adjuster"]) == (event.loss_type.value, event.adjuster)
 
 
 @pytest.mark.parametrize(
@@ -109,7 +113,7 @@ def test_consumer_accepts_every_schema_valid_v2_message(cid, cents, cur):
 
 @given(ids, amounts_minor, currencies, st.booleans())
 def test_a_retired_v1_copy_is_ignored_in_either_order(cid, cents, cur, v1_first):
-    """While Claims still publishes v1, Payout skips it: the v2 copy of the same approval pays."""
+    """A v1 copy (from before the retirement, still queued somewhere) is skipped, not refused."""
     svc = PayoutService()
     if v1_first:
         assert svc.on_message(_v1(cid, cents, cur)) is None
@@ -125,26 +129,19 @@ def test_unknown_future_version_is_refused_loudly():
     assert str(raised.value) == "schema_version 3"
 
 
-# --- The versions really are different contracts -----------------------------------------
-def test_v1_and_v2_are_not_interchangeable():
-    """If either schema accepted the other's messages, v2 would not need a new major version."""
-    assert not V[2].is_valid(_v1("C-1", 450000, "CAD"))
-    assert not V[1].is_valid(_v2("C-1", 450000, "CAD"))
-
-
+# --- Breaking shapes are refused -----------------------------------------------------
 @pytest.mark.parametrize(
     "version, mutate",
     [
-        (1, lambda m: m.pop("payable")),
-        (1, lambda m: m.update(payable={"amount": 4500, "currency": "CAD"})),
-        (1, lambda m: m.update(payable={"amount": "4500.5", "currency": "CAD"})),
-        (1, lambda m: m.update(extra_field="x")),
+        (2, lambda m: m.pop("payable")),
+        (2, lambda m: m.update(extra_field="x")),
+        (2, lambda m: m.update(payable={"amount": "4500.00", "currency": "CAD"})),  # the v1 shape
         (2, lambda m: m.update(payable={"amount_minor": "450000", "currency": "CAD"})),
         (2, lambda m: m.update(payable={"amount_minor": 0, "currency": "CAD"})),
         (2, lambda m: m.update(loss_type="flood")),
         (2, lambda m: m.pop("adjuster")),
     ],
-    ids=["v1-missing-payable", "v1-numeric-amount", "v1-one-decimal", "v1-extra-field",
+    ids=["missing-payable", "extra-field", "v1-amount-shape",
          "v2-string-cents", "v2-zero", "v2-unknown-loss-type", "v2-missing-adjuster"],
 )
 def test_schema_rejects_breaking_shapes(version, mutate):
@@ -161,6 +158,14 @@ def test_every_version_a_consumer_reads_is_still_published():
         for message_type, versions in reads.items():
             missing = set(versions) - set(messaging.PUBLISHED_VERSIONS)
             assert not missing, f"{consumer} still reads {message_type} v{sorted(missing)}"
+
+
+def test_nothing_is_published_that_no_consumer_reads():
+    """The contract half of expand and contract: once every consumer has moved on, the old
+    version must go, so a finished migration can't leave a dead version behind."""
+    read = {v for reads in CONSUMERS.values() for v in reads.get("claims.claim_approved", [])}
+    unread = set(messaging.PUBLISHED_VERSIONS) - read
+    assert not unread, f"claims.claim_approved v{sorted(unread)} is published but no consumer reads it"
 
 
 def test_payout_declares_what_its_code_reads():

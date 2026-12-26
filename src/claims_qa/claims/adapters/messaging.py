@@ -15,18 +15,9 @@ from claims_qa.claims.domain import ClaimApproved, DomainEvent
 
 Message = dict[str, Any]
 
-# Versions of claims.claim_approved published today. Remove one only when no consumer reads it.
-PUBLISHED_VERSIONS: tuple[int, ...] = (1, 2)
-
-
-def _approved_v1(e: ClaimApproved) -> Message:
-    return {
-        "type": "claims.claim_approved",
-        "schema_version": 1,
-        "claim_id": e.claim_id,
-        "policy_id": e.policy_id,
-        "payable": {"amount": str(e.payable.amount), "currency": e.payable.currency},
-    }
+# Versions of claims.claim_approved published today. Remove one only when no consumer reads it;
+# publish none that no consumer reads. v1 was retired in two steps, consumer first (F-10).
+PUBLISHED_VERSIONS: tuple[int, ...] = (2,)
 
 
 def _approved_v2(e: ClaimApproved) -> Message:
@@ -41,7 +32,7 @@ def _approved_v2(e: ClaimApproved) -> Message:
     }
 
 
-_APPROVED = {1: _approved_v1, 2: _approved_v2}
+_APPROVED = {2: _approved_v2}
 
 
 def to_messages(event: DomainEvent, versions: tuple[int, ...] = PUBLISHED_VERSIONS) -> list[Message]:

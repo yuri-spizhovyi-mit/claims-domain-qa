@@ -108,8 +108,7 @@ with `payout still reads claims.claim_approved v[1]`.
 
 **Result.** 200 tests; mutation 589 of 589 killed, including the new v2 code.
 
-**Next.** Retire v1: Payout drops it and updates `consumers.json`, then Claims removes it from
-`PUBLISHED_VERSIONS`. The tests enforce that order.
+**Done in F-10.** v1 retired in that order.
 
 ## F-08: A repository setting turned every run red (2026-12-26)
 
@@ -167,3 +166,25 @@ id start and step) are marked; one redundant guard in event decoding was removed
 
 **Lesson.** A suite can test every rule and still miss what happens between two steps that look
 like one. Inject the failure on purpose.
+
+## F-10: claims.claim_approved v1 retired, consumer first (2026-12-26)
+
+Two commits, in the order the registry tests enforce:
+
+1. **Consumer.** Payout reads only v2 (`SUPPORTED_VERSIONS = {2}`) and `consumers.json` says `[2]`.
+   v1 copies are *ignored*, not refused: Claims was still publishing v1, and a refusal raised in
+   the consumer would have stalled the outbox relay (F-09) behind it. The v2 copy of the same
+   approval makes the payout. An unknown future version is still refused by name.
+2. **Producer.** `PUBLISHED_VERSIONS = (2,)`; the v1 translator and `claim_approved.v1.json` are
+   removed.
+
+**New rule.** `test_nothing_is_published_that_no_consumer_reads` completes the pattern: the old
+test blocked retiring a version too early, this one blocks leaving a dead version behind. Proven
+to fail by publishing v1 again: `claims.claim_approved v[1] is published but no consumer reads it`.
+
+**Result.** 225 tests (v1-only and v1-versus-v2 tests removed, retired-copy and dead-version tests
+added); mutation 623 of 623 killed.
+
+**Kept on purpose.** Payout still ignores v1 copies. The outbox stores domain events and translates
+them at delivery, so this project can no longer produce v1; with a real broker, old messages could
+still be queued. Remove `RETIRED_VERSIONS` once no queue can hold a v1 message.

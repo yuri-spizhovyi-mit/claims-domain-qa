@@ -10,7 +10,7 @@ Three bounded contexts and a shared kernel:
 | Context | Owns | Talks to others by |
 |---|---|---|
 | **Policy** | what the insurer promised: period, limits per peril, deductible, cancellation | being read through the claims ACL |
-| **Claims** | the `Claim` aggregate: filed → under review → approved / rejected → paid, or withdrawn | publishing `claims.claim_approved` v1 and v2 |
+| **Claims** | the `Claim` aggregate: filed → under review → approved / rejected → paid, or withdrawn | publishing `claims.claim_approved` v2 (v1 retired) |
 | **Payout** | `Payout` aggregate, scheduled from an approved claim | consuming that message, idempotently |
 | Shared kernel | `Money` value object | imported by all, imports none |
 
@@ -27,7 +27,7 @@ The Claims context is hexagonal: `domain` ← `ports` ← `application` ← `ada
 | Rules for all inputs | `tests/property/` | Hypothesis | payable ≤ claimed, ≤ limit, never negative, monotonic, rejected ⇔ zero | cases nobody thought to write |
 | Lifecycle as a state machine | `tests/property/test_claim_state_machine.py` | Hypothesis stateful | random command sequences agree with a reference model; terminal states are final; one event per change | illegal paths through the lifecycle |
 | Repository contract | `tests/contract/test_repository_contract.py` | one suite, two adapters | the in-memory fake behaves like SQLite: copies not aliases, versioning, lost-update detection | a fake that lies, so fast tests pass and production fails |
-| Published language, versioned | `tests/contract/test_published_language.py` | JSON Schema + Hypothesis + a consumer registry | every published version fits its schema; all versions of one approval describe the same payment; consumer accepts **every** schema-valid message of each version and makes one payout from both; a version can't be retired while a consumer reads it | a silent change that breaks Payout; retiring v1 too early |
+| Published language, versioned | `tests/contract/test_published_language.py` | JSON Schema + Hypothesis + a consumer registry | every published version fits its schema and carries the payment exactly; consumer accepts **every** schema-valid message; retired copies are skipped, unknown versions refused; no version is retired while a consumer reads it, and none is published that no consumer reads | a silent change that breaks Payout; retiring a version too early; leaving a dead one behind |
 | Delivery (transactional outbox) | `tests/contract/test_outbox_contract.py`, `tests/integration/test_outbox_delivery.py`, `tests/property/test_outbox_machine.py` | one contract on both adapters, failure injection, Hypothesis stateful | claim and events committed together; delivery at least once and in order; random outages, crashes and restarts end with nothing lost and one payout per approval | an approval saved but never delivered, so never paid |
 | Context integration | `tests/integration/` | composition root, both storages | Claims → bus → Payout → payment confirmation, end to end | wiring and ACL mapping errors |
 | Ubiquitous language | `tests/acceptance/` | pytest-bdd | business rules in the claims team's own words | a rule the business states but the code doesn't keep |
