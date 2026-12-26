@@ -98,22 +98,25 @@ def _v2(cid, cents, cur, loss="fire"):
             "payable": {"amount_minor": cents, "currency": cur}, "loss_type": loss, "adjuster": "adj-1"}
 
 
-@given(ids, amounts_minor, currencies, st.sampled_from([1, 2]))
-def test_consumer_accepts_every_schema_valid_message_of_each_version(cid, cents, cur, version):
-    msg = (_v1 if version == 1 else _v2)(cid, cents, cur)
-    V[version].validate(msg)  # the generator must stay inside the contract
+@given(ids, amounts_minor, currencies)
+def test_consumer_accepts_every_schema_valid_v2_message(cid, cents, cur):
+    msg = _v2(cid, cents, cur)
+    V[2].validate(msg)  # the generator must stay inside the contract
     payout = PayoutService().on_message(msg)
     assert payout.amount == Money(payout.amount.amount, cur)
     assert int(payout.amount.amount * 100) == cents
 
 
 @given(ids, amounts_minor, currencies, st.booleans())
-def test_both_versions_of_one_approval_make_one_payout_in_either_order(cid, cents, cur, v2_first):
+def test_a_retired_v1_copy_is_ignored_in_either_order(cid, cents, cur, v1_first):
+    """While Claims still publishes v1, Payout skips it: the v2 copy of the same approval pays."""
     svc = PayoutService()
-    first, second = (_v2, _v1) if v2_first else (_v1, _v2)
-    a = svc.on_message(first(cid, cents, cur))
-    b = svc.on_message(second(cid, cents, cur))
-    assert a is b and len(svc.payouts) == 1
+    if v1_first:
+        assert svc.on_message(_v1(cid, cents, cur)) is None
+    payout = svc.on_message(_v2(cid, cents, cur))
+    if not v1_first:
+        assert svc.on_message(_v1(cid, cents, cur)) is None
+    assert svc.payouts == {cid: payout}
 
 
 def test_unknown_future_version_is_refused_loudly():

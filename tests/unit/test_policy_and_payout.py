@@ -56,10 +56,12 @@ class TestPolicy:
 class TestPayout:
     MSG = {
         "type": "claims.claim_approved",
-        "schema_version": 1,
+        "schema_version": 2,
         "claim_id": "C-1",
         "policy_id": "POL-1",
-        "payable": {"amount": "4500.00", "currency": "CAD"},
+        "payable": {"amount_minor": 450000, "currency": "CAD"},
+        "loss_type": "water_damage",
+        "adjuster": "adj-1",
     }
 
     def test_schedules_one_payout_per_claim_even_on_redelivery(self):
@@ -71,7 +73,7 @@ class TestPayout:
         assert first.amount == cad("4500.00")
 
     def test_payout_records_who_and_what_it_pays(self):
-        payout = PayoutService().on_message({**self.MSG, "payable": {"amount": "12.30", "currency": "USD"}})
+        payout = PayoutService().on_message({**self.MSG, "payable": {"amount_minor": 1230, "currency": "USD"}})
         assert (payout.payout_id, payout.claim_id) == ("P-C-1", "C-1")
         assert payout.amount == Money.of("12.30", "USD")
 
