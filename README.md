@@ -42,6 +42,7 @@ rejected with a reason.
 | Stateful property testing | `tests/property/test_claim_state_machine.py` | random command sequences checked against a reference model |
 | Repository contract tests | `tests/contract` | one suite runs on the in-memory fake and on SQLite, including lost-update detection |
 | Consumer-driven contracts, versioned | `tests/contract/test_published_language.py` | each message version fits its schema; v1 and v2 describe the same payment; the consumer accepts every valid message of each version; no version is retired while a consumer still reads it |
+| Transactional outbox, failure injection | `tests/contract/test_outbox_contract.py`, `tests/integration/test_outbox_delivery.py`, `tests/property/test_outbox_machine.py` | a claim and its events are stored together or not at all; broker outages, crashes and restarts delay an approval but never lose it or pay it twice |
 | BDD in the ubiquitous language | `tests/acceptance` | rules in the claims team's words (pytest-bdd) |
 | Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
 | Mutation testing | nightly CI | how many injected bugs the tests kill, in the domain, application service and adapters (mutmut) |
@@ -50,9 +51,9 @@ The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 15-les
 
 ## Results
 
-- **200 tests, all passing** in about 2.5 s.
+- **227 tests, all passing** in about 2.5 s.
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 100%** over the domain, application service and adapters: 589 of 589 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07](docs/findings.md)).
+- **Mutation score 100%** over the domain, application service and adapters: 655 of 655 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07, F-09](docs/findings.md)).
 
 ## Live test report
 

@@ -128,3 +128,42 @@ still fails the job, so a real deployment problem can't hide behind the warning.
 
 **Lesson.** A red build should mean the product or the tests are broken. Seven red nights for a
 setting teach people to ignore red.
+
+## F-09: One broker outage could stop an approved claim from ever being paid (2026-12-26)
+
+**Bug.** `ClaimsService` saved the claim, then published its events, as two steps. If publishing
+failed in between, the claim was stored as approved but `claims.claim_approved` never reached
+Payout. Retrying `assess` was refused (`cannot assess a claim that is approved`), so the claim
+was stuck with nothing reporting it.
+
+**Reproduced first.** A throwaway test against the old code made the broker fail once on publish:
+stored status `approved`, payable `2500.00 CAD`, payouts `{}`, and the retry refused. All 200
+existing tests passed throughout, because none of them made the broker fail.
+
+**Fix: transactional outbox.**
+- The repository stores a claim and its events in one transaction (an `outbox` table in SQLite,
+  the same rule in memory). `events` is a required argument to `add` and `save`.
+- `OutboxRelay` delivers pending events oldest first and marks each delivered only after
+  publishing succeeded. On failure it stops (keeping order) and retries on the next run.
+- The service runs the relay after each commit, so the normal path is still immediate, and a
+  failed delivery no longer fails a command that has already committed.
+- Delivery is at least once; Payout's idempotency per claim makes duplicates harmless.
+
+**Tests.**
+- Outbox contract on both adapters: events in order, nothing stored when a save is refused, every
+  event type round-trips, the SQLite outbox survives a restart, and a test fails if a new event
+  type can't be stored.
+- Failure injection: broker outage, crash between publishing and marking, order on failure,
+  restart with pending events.
+- Hypothesis state machine with random commands, outages, crashes and restarts: at the end
+  nothing is pending, each claim's events arrived in order, and each approved claim has exactly
+  one payout. Passes at 5 000 examples.
+
+**Proven to fail.** With the relay marking delivered before publishing, Hypothesis shrank the
+failure to: broker down, claim filed, `ClaimFiled` lost.
+
+**Result.** 227 tests; mutation 655 of 655 killed. Two equivalent mutants (the in-memory outbox's
+id start and step) are marked; one redundant guard in event decoding was removed.
+
+**Lesson.** A suite can test every rule and still miss what happens between two steps that look
+like one. Inject the failure on purpose.

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from claims_qa.claims.adapters.messaging import InMemoryBus
 from claims_qa.claims.adapters.policy_acl import PolicyCoverageProvider
 from claims_qa.claims.adapters.repositories import InMemoryClaimRepository, SqliteClaimRepository
-from claims_qa.claims.application import ClaimsService
+from claims_qa.claims.application import ClaimsService, OutboxRelay
 from claims_qa.payout.application import PayoutService
 from claims_qa.policy.domain import Policy
 
@@ -19,6 +19,7 @@ class App:
     payouts: PayoutService
     bus: InMemoryBus
     policies: dict[str, Policy]
+    relay: OutboxRelay
 
 
 def build(storage: str = "memory") -> App:
@@ -31,5 +32,6 @@ def build(storage: str = "memory") -> App:
         if storage == "sqlite"
         else InMemoryClaimRepository()
     )
-    claims = ClaimsService(repo, PolicyCoverageProvider(policies), bus)
-    return App(claims, payouts, bus, policies)
+    relay = OutboxRelay(repo, bus)  # the repository is also the outbox
+    claims = ClaimsService(repo, PolicyCoverageProvider(policies), after_commit=relay.run_once)
+    return App(claims, payouts, bus, policies, relay)

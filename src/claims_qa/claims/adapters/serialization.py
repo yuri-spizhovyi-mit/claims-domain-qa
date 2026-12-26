@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from datetime import date
-from typing import Any
+from enum import Enum
+from typing import Any, get_type_hints
 
-from claims_qa.claims.domain import Claim, ClaimStatus, LossType
+from claims_qa.claims import domain as d
+from claims_qa.claims.domain import Claim, ClaimStatus, DomainEvent, LossType
 from claims_qa.shared.money import Money
 
 
@@ -50,3 +53,37 @@ def from_record(rec: dict[str, Any], version: int) -> Claim:
         payment_ref=rec["payment_ref"],
         version=version,
     )
+
+
+# --- Domain events, for the outbox ------------------------------------------------------
+
+EVENT_TYPES: dict[str, type[DomainEvent]] = {
+    cls.__name__: cls
+    for cls in (d.ClaimFiled, d.ReviewStarted, d.ClaimApproved, d.ClaimRejected, d.ClaimPaid, d.ClaimWithdrawn)
+}
+
+
+def _encode(value: Any) -> Any:
+    if isinstance(value, Money):
+        return _money(value)
+    if isinstance(value, Enum):
+        return value.value
+    return value
+
+
+def _decode(kind: Any, value: Any) -> Any:
+    if kind is Money:
+        return _unmoney(value)
+    if issubclass(kind, Enum):  # every event field hint is a class; the round-trip test checks
+        return kind(value)
+    return value
+
+
+def event_to_record(event: DomainEvent) -> dict[str, Any]:
+    return {"type": type(event).__name__, "body": {f.name: _encode(getattr(event, f.name)) for f in fields(event)}}
+
+
+def event_from_record(rec: dict[str, Any]) -> DomainEvent:
+    cls = EVENT_TYPES[rec["type"]]
+    hints = get_type_hints(cls)
+    return cls(**{name: _decode(hints[name], value) for name, value in rec["body"].items()})

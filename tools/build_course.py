@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>200 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>227 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 200 passed""")],
+pytest -q                        # 227 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -293,6 +293,44 @@ def test_every_version_a_consumer_reads_is_still_published():
 )
 
 lesson(
+    id="outbox", title="Delivery under failure: the transactional outbox",
+    point="Saving a claim and publishing its events are two steps. Test what happens when the second one fails, and make the design survive it.",
+    why="This project used to save the claim, then publish. One broker outage at the wrong moment left a claim stored as approved, 2 500 CAD payable, that Payout never heard of; retrying was refused because the claim was already approved. Nobody would be told, and the policyholder would never be paid. Every test passed, because no test made the broker fail (finding F-09).",
+    steps=[
+        "<b>Reproduce first.</b> A characterization test made the broker fail once on publish and showed the stuck claim on the old code. Only then change the design.",
+        "<b>Store events with the claim.</b> The repository writes the claim and its events into an <code>outbox</code> table in one transaction. <code>events</code> is a required argument, because forgetting it is the bug.",
+        "<b>Deliver from the outbox.</b> <code>OutboxRelay</code> publishes the oldest pending event, then marks it delivered. On any failure it stops, so order is kept, and tries again next run.",
+        "<b>Accept duplicates, not losses.</b> A crash after publishing but before marking means the event is sent again. That is <i>at least once</i> delivery; Payout is idempotent, so one payout still results.",
+        "<b>Test the storage contract on both adapters</b>: events in order, nothing stored when a save is refused, every event type round-trips, and the SQLite outbox survives a restart.",
+        "<b>Inject each failure on purpose</b>: broker down, crash before marking, order on failure, restart with pending events.",
+        "<b>Then let Hypothesis combine them.</b> A state machine runs random commands with random outages, crashes and restarts. At the end, with the broker healthy, nothing is pending, each claim’s events arrived in order, and each approved claim has exactly one payout.",
+        "<b>Prove the property bites.</b> Swapping two lines in the relay (mark delivered, <i>then</i> publish) made Hypothesis fail with the shortest story: broker down, claim filed, <code>ClaimFiled</code> gone for good.",
+    ],
+    code=[("src/claims_qa/claims/application.py", """def run_once(self) -> int:
+    delivered = 0
+    for record_id, event in self._outbox.pending():
+        try:
+            self._publisher.publish([event])
+            self._outbox.mark_delivered(record_id)   # only after publishing worked
+        except Exception as exc:  # the command already committed; never fail it here
+            self.last_error = exc
+            return delivered                          # stop: keep the order
+        delivered += 1
+    self.last_error = None
+    return delivered"""),
+          ("tests/property/test_outbox_machine.py", """def teardown(self):
+    self.broker.up = True
+    while self.relay.run_once():
+        pass
+    assert self.outbox.pending() == [], "everything committed is delivered in the end"
+    ...
+    approved = {cid for cid, ev in self.expected.items() if "ClaimApproved" in ev}
+    assert set(self.payouts.payouts) == approved, "one payout per approved claim, no more\"""")],
+    run="pytest tests/contract/test_outbox_contract.py tests/integration/test_outbox_delivery.py tests/property/test_outbox_machine.py -v",
+    exercise="Swap the two lines inside the <code>try</code> in <code>OutboxRelay.run_once</code> and run the state machine. Read the shrunk failing sequence and explain, in claims terms, what a policyholder would experience. Restore the lines. Then change <code>return delivered</code> to <code>continue</code>: which guarantee breaks now, and which test catches it?",
+)
+
+lesson(
     id="integration", title="Integration through the composition root",
     point="Wire all three contexts with the real bootstrap and run whole business flows, on both storage adapters.",
     why="Each piece can pass alone and still be wired wrong: the ACL maps the wrong peril, or the bus never reaches Payout. A few end-to-end flows through <code>bootstrap.build()</code> catch wiring errors. Keep them few, because the rules are already tested lower down.",
@@ -399,7 +437,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 200 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 227 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",
