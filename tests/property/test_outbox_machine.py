@@ -40,6 +40,12 @@ class CrashyOutbox:
     def pending(self, limit=100):
         return self.repo.pending(limit)
 
+    def acquire_lease(self, owner, seconds):
+        return self.repo.acquire_lease(owner, seconds)
+
+    def release_lease(self, owner):
+        self.repo.release_lease(owner)
+
     def mark_delivered(self, record_id):
         if self.crash_next_mark:
             self.crash_next_mark = False

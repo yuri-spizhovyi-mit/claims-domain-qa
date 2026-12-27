@@ -22,6 +22,7 @@ LAYERS = {
     "property": "Property-based",
     "contract": "Contracts: repositories and published language",
     "integration": "Integration through the composition root",
+    "concurrency": "Concurrency: real processes, one SQLite file",
     "acceptance": "Acceptance (BDD)",
     "architecture": "Architecture rules",
 }

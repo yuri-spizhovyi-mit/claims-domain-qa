@@ -45,17 +45,18 @@ rejected with a reason.
 | Transactional outbox, failure injection | `tests/contract/test_outbox_contract.py`, `tests/integration/test_outbox_delivery.py`, `tests/property/test_outbox_machine.py` | a claim and its events are stored together or not at all; broker outages, crashes and restarts delay an approval but never lose it or pay it twice |
 | BDD in the ubiquitous language | `tests/acceptance` | rules in the claims team's words (pytest-bdd) |
 | Architecture tests | `tests/architecture` | context independence, inward-pointing layers, no I/O or clock in the domain (import-linter + AST) |
+| Concurrency, real processes | `tests/concurrency`, `tests/integration/test_relay_lease.py`, `tests/contract/test_lease_contract.py` | eight processes racing for one claim on a SQLite file: one wins, the rest get a conflict; two relays never deliver an event twice or out of order; idle relays never starve commands of the write lock |
 | Requirements traceability | `docs/rules.toml`, [`docs/traceability.md`](docs/traceability.md) | 25 business and design rules, each linked to the tests that prove it; a test fails if a rule has no test, a test names an unknown rule, or the matrix is stale |
 | Mutation testing | nightly CI | how many injected bugs the tests kill, in the domain, application service and adapters (mutmut) |
 
-The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). A 17-lesson course on testing this domain, with an interactive claim simulator, is in [docs/course/index.html](docs/course/index.html) (built by `tools/build_course.py`).
+The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). An 18-lesson course on testing this domain, with an interactive claim simulator, is in [docs/course/index.html](docs/course/index.html) (built by `tools/build_course.py`).
 
 ## Results
 
-- **226 tests, all passing** in about 2.5 s.
+- **257 tests, all passing** in about 8 s, 7 of them racing real processes on one SQLite file.
 - **25 of 25 rules traced to tests**, at up to five levels each ([matrix](docs/traceability.md), [F-11](docs/findings.md)).
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 100%** over the domain, application service and adapters: 623 of 623 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07, F-09, F-10](docs/findings.md)).
+- **Mutation score 100%** over the domain, application service and adapters: 663 of 663 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07, F-09, F-10, F-12](docs/findings.md)).
 
 ## Live test report
 

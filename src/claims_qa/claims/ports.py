@@ -30,10 +30,17 @@ class ClaimRepository(Protocol):
 
 
 class Outbox(Protocol):
-    """Events committed with their claim and not yet delivered, oldest first."""
+    """Events committed with their claim and not yet delivered, oldest first.
+
+    The lease lets only one relay deliver at a time, so running two relays (for availability)
+    neither reorders nor needlessly duplicates events (finding F-12). Acquiring a lease you
+    already hold renews it; an expired lease can be taken by anyone.
+    """
 
     def pending(self, limit: int = 100) -> list[tuple[int, DomainEvent]]: ...
     def mark_delivered(self, record_id: int) -> None: ...
+    def acquire_lease(self, owner: str, seconds: float) -> bool: ...
+    def release_lease(self, owner: str) -> None: ...
 
 
 class CoverageProvider(Protocol):

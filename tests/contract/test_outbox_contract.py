@@ -129,3 +129,4 @@ def test_every_domain_event_can_go_through_the_outbox():
             yield from subclasses(sub)
 
     assert set(subclasses(DomainEvent)) == set(EVENT_TYPES.values())
+

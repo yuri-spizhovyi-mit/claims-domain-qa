@@ -7,6 +7,7 @@ but never lose it (finding F-09).
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import date
 
@@ -73,22 +74,41 @@ class OutboxRelay:
     stops (so order is kept) and the event stays pending for the next run. A failure after
     publishing but before marking means the event is delivered again: consumers must be
     idempotent, and Payout is.
+
+    Several relays may run against one outbox. A run with work to do first takes the outbox's
+    lease and renews it before every event; a relay without the lease delivers nothing, so events
+    are never published by two relays at once. An idle run only reads: taking the lease on every
+    poll kept SQLite's write lock so busy that commands timed out (finding F-12).
     """
 
-    def __init__(self, outbox: Outbox, publisher: EventPublisher) -> None:
+    def __init__(
+        self, outbox: Outbox, publisher: EventPublisher, owner: str | None = None, lease_seconds: float = 30.0
+    ) -> None:
         self._outbox = outbox
         self._publisher = publisher
+        self.owner = owner or uuid.uuid4().hex
+        self._lease_seconds = lease_seconds
         self.last_error: Exception | None = None
 
     def run_once(self) -> int:
         delivered = 0
-        for record_id, event in self._outbox.pending():
+        try:
+            if not self._outbox.pending(limit=1):  # pragma: no mutate  (only emptiness is read)
+                self.last_error = None
+                return 0  # idle: a read only, so idle relays never compete with commands for the write lock
+            if not self._outbox.acquire_lease(self.owner, self._lease_seconds):
+                return 0  # another relay is delivering
             try:
-                self._publisher.publish([event])
-                self._outbox.mark_delivered(record_id)
-            except Exception as exc:  # the command already committed; never fail it here
-                self.last_error = exc
-                return delivered
-            delivered += 1
+                for record_id, event in self._outbox.pending():
+                    if not self._outbox.acquire_lease(self.owner, self._lease_seconds):
+                        return delivered  # lease lost (we stalled past it): stop, keep order
+                    self._publisher.publish([event])
+                    self._outbox.mark_delivered(record_id)
+                    delivered += 1
+            finally:
+                self._outbox.release_lease(self.owner)
+        except Exception as exc:  # the command already committed; never fail it here
+            self.last_error = exc
+            return delivered
         self.last_error = None
         return delivered

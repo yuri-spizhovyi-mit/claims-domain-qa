@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>226 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>257 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 226 passed""")],
+pytest -q                        # 257 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -331,6 +331,47 @@ lesson(
 )
 
 lesson(
+    id="concurrency", title="Concurrency: real processes, one database",
+    point="Logic proven in one process can still fail when several processes share a database. Race real processes against a real file, then turn each race you find into a deterministic test.",
+    why="The version check and the outbox were proven on an in-memory database in one process. In production, several workers and at least two relays share one database. Racing them found two defects that no single-process test could: two relays sent up to 200 duplicates per run, 99 of them a claim\u2019s <code>ClaimFiled</code> arriving after its <code>ReviewStarted</code>; and the first fix made idle relays hold SQLite\u2019s write lock so often that commands failed with <i>database is locked</i> (finding F-12).",
+    steps=[
+        "<b>Explore before asserting.</b> A throwaway script raced 8 processes on one SQLite file and printed what happened. The version check held: one winner, seven conflicts, only the winner\u2019s event stored.",
+        "<b>Measure the right thing.</b> A first measurement suggested events went out of order; it checked each relay\u2019s log separately, which can\u2019t show order. One shared log showed the real problem: late duplicates, an old event arriving after a newer one.",
+        "<b>Fix with a lease.</b> A relay takes a short, renewable lease in the database before delivering, reads its batch while holding it, renews it before every event, and stops if it is lost. A crashed holder\u2019s lease expires.",
+        "<b>Make a race deterministic.</b> Random races found the bug about one run in three. So the proof is an in-process test that runs relay B <i>inside</i> relay A\u2019s publish call. It fails every time without the lease.",
+        "<b>Expect your fix to have a cost.</b> Taking the lease on every idle poll meant two writes per poll. Tight-polling relays starved a writer, which failed after SQLite\u2019s 5-second wait. An idle relay now only reads.",
+        "<b>Never let a test hang.</b> The crashed writer never reached the starting barrier, so the others waited forever and pytest hid the traceback. Workers now always report, and the barrier has a timeout.",
+        "<b>Keep the slow tests out of mutation runs.</b> Process tests take seconds; mutmut runs the deterministic tests, which cover the same code. All 663 mutants are killed.",
+    ],
+    code=[("tests/integration/test_relay_lease.py", """def test_a_second_relay_delivers_nothing_while_the_first_is_publishing(outbox):
+    broker = Broker()
+    b = OutboxRelay(outbox, broker, owner="B")
+    b_delivered = []
+
+    def b_runs_once_mid_publish():
+        if not b_delivered:
+            b_delivered.append(None)
+            b_delivered[0] = b.run_once()
+
+    broker.during_publish = b_runs_once_mid_publish
+    a = OutboxRelay(outbox, broker, owner="A")
+
+    assert a.run_once() == 2
+    assert broker.received == [FILED, REVIEW], "no duplicate, no stale ClaimFiled after the review"
+    assert b_delivered == [0], "B found the lease taken and backed off\""""),
+          ("tests/concurrency/test_sqlite_processes.py", """@pytest.mark.rule("R-17", "R-23")
+def test_of_racing_reviewers_exactly_one_wins(db):
+    repo = SqliteClaimRepository(sqlite3.connect(db))
+    claim = workers.new_claim("C-1")
+    repo.add(claim, claim.pull_events())
+
+    assert Counter(race(workers.review, db, RACERS)) == {"won": 1, "conflict": RACERS - 1}
+    assert pending_types(db) == ["ClaimFiled", "ReviewStarted"], "only the winner's event is stored\"""")],
+    run="pytest tests/concurrency tests/integration/test_relay_lease.py tests/contract/test_lease_contract.py -v",
+    exercise="In <code>OutboxRelay.run_once</code>, move the line that reads the batch (<code>self._outbox.pending()</code> in the <code>for</code>) so it happens <i>before</i> the first <code>acquire_lease</code>. Which test fails, and what would a consumer see in production? Restore it. Then explain why <code>test_two_relay_processes_deliver_each_event_once_and_in_order</code> alone is not enough proof of the lease.",
+)
+
+lesson(
     id="integration", title="Integration through the composition root",
     point="Wire all three contexts with the real bootstrap and run whole business flows, on both storage adapters.",
     why="Each piece can pass alone and still be wired wrong: the ACL maps the wrong peril, or the bus never reaches Payout. A few end-to-end flows through <code>bootstrap.build()</code> catch wiring errors. Keep them few, because the rules are already tested lower down.",
@@ -465,7 +506,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 226 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 257 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",

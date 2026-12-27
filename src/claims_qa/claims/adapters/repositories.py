@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from claims_qa.claims.adapters.serialization import event_from_record, event_to_record, from_record, to_record
@@ -18,7 +19,11 @@ from claims_qa.claims.ports import ClaimNotFound, ConcurrencyConflict
 class InMemoryClaimRepository:
     """Stores copies, never live objects, so it behaves like real storage."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._clock = clock
+        # (owner, expires_at). With no owner the lease is free whatever the expiry, so the 0.0
+        # here and in release_lease would be equivalent mutants.
+        self._lease: tuple[str | None, float] = (None, 0.0)  # pragma: no mutate
         self._rows: dict[str, tuple[dict[str, Any], int]] = {}
         self._outbox: list[tuple[int, dict[str, Any]]] = []  # (record_id, event record), pending only
         # Ids only need to be unique and increasing; starting at 2 or stepping by 2 would be
@@ -60,6 +65,18 @@ class InMemoryClaimRepository:
     def mark_delivered(self, record_id: int) -> None:
         self._outbox = [(rid, rec) for rid, rec in self._outbox if rid != record_id]
 
+    def acquire_lease(self, owner: str, seconds: float) -> bool:
+        holder, expires_at = self._lease
+        now = self._clock()
+        if holder in (None, owner) or expires_at < now:
+            self._lease = (owner, now + seconds)
+            return True
+        return False
+
+    def release_lease(self, owner: str) -> None:
+        if self._lease[0] == owner:
+            self._lease = (None, 0.0)  # pragma: no mutate
+
 
 class SqliteClaimRepository:
     """Optimistic concurrency with a version column and a conditional UPDATE; the outbox rows are
@@ -69,8 +86,9 @@ class SqliteClaimRepository:
     ignores case in keywords and names, so those mutants are equivalent (finding F-06).
     """
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, clock: Callable[[], float] = time.time) -> None:
         self._conn = conn
+        self._clock = clock
         with self._conn:
             self._conn.execute(
                 "CREATE TABLE IF NOT EXISTS claims ("  # pragma: no mutate
@@ -80,6 +98,17 @@ class SqliteClaimRepository:
                 "CREATE TABLE IF NOT EXISTS outbox ("  # pragma: no mutate
                 " id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL)"  # pragma: no mutate
             )
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS outbox_lease ("  # pragma: no mutate
+                " name TEXT PRIMARY KEY, owner TEXT, expires_at REAL NOT NULL)"  # pragma: no mutate
+            )
+            exists = self._conn.execute(
+                "SELECT 1 FROM outbox_lease WHERE name = 'relay'"  # pragma: no mutate
+            ).fetchone()
+            if exists is None:  # write only once, not on every start (F-12)
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO outbox_lease VALUES ('relay', NULL, 0)"  # pragma: no mutate
+                )
 
     def add(self, claim: Claim, events: Sequence[DomainEvent]) -> None:
         try:
@@ -133,3 +162,22 @@ class SqliteClaimRepository:
     def mark_delivered(self, record_id: int) -> None:
         with self._conn:
             self._conn.execute("DELETE FROM outbox WHERE id = ?", (record_id,))  # pragma: no mutate
+
+    def acquire_lease(self, owner: str, seconds: float) -> bool:
+        """One conditional UPDATE, so two processes can't both take the lease."""
+        now = self._clock()
+        with self._conn:
+            cur = self._conn.execute(
+                "UPDATE outbox_lease SET owner = ?, expires_at = ? WHERE name = 'relay'"  # pragma: no mutate
+                " AND (owner IS NULL OR owner = ? OR expires_at < ?)",  # pragma: no mutate
+                (owner, now + seconds, owner, now),
+            )
+        return cur.rowcount == 1
+
+    def release_lease(self, owner: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE outbox_lease SET owner = NULL, expires_at = 0"  # pragma: no mutate
+                " WHERE name = 'relay' AND owner = ?",  # pragma: no mutate
+                (owner,),
+            )

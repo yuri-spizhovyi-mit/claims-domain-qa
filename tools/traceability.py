@@ -21,7 +21,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RULES_FILE = ROOT / "docs" / "rules.toml"
 MATRIX = ROOT / "docs" / "traceability.md"
-LAYERS = ["unit", "property", "contract", "integration", "acceptance", "architecture"]
+LAYERS = ["unit", "property", "contract", "integration", "concurrency", "acceptance", "architecture"]
 
 
 def load_rules() -> list[dict]:

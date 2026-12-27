@@ -224,3 +224,55 @@ rule (`story`) made Allure show Claims with 13 rules and Payout with 10, because
 story of a test under every feature of that test. Each rule is now its own top-level group.
 
 **Result.** 226 tests; 25 of 25 rules traced; mutation 623 of 623 killed.
+
+## F-12: Racing real processes on one SQLite file (2026-12-27)
+
+**Question.** The version check and the outbox were proven on in-memory databases in one process.
+Do they hold when separate processes, each with its own connection, share one SQLite file?
+
+**What held.** Eight processes loaded the same claim and saved at once: one won, seven got
+`ConcurrencyConflict`, and only the winner's event reached the outbox. The same happened with
+eight processes filing one claim id. Four writers making 480 changes at once lost nothing.
+
+**Defect 1: two relays.** Two relay processes draining one outbox delivered up to 200 duplicates
+in a run, and 99 of those were a claim's `ClaimFiled` arriving *after* its `ReviewStarted`: a late
+duplicate that would move a "latest state" consumer backwards. It was intermittent (0 in some
+runs). A first measurement wrongly suggested the first copies were out of order; it judged each
+relay's log separately. A single shared log showed the real problem.
+
+*Fix:* a lease in the database (`outbox_lease`, taken with one conditional UPDATE). A relay takes
+it before reading its batch, renews it before each event, stops if it is lost, and releases it in
+`finally`. An expired lease can be taken, so a crashed relay doesn't block delivery for good.
+
+**Defect 2: caused by the first fix.** Taking and releasing the lease on every idle poll meant two
+write transactions per poll. Two tight-polling relays kept the write lock so busy that a writer
+starting up waited past SQLite's 5 s default and failed with `database is locked`. In production
+that is a claims command failing because the relays had nothing to do. *Fix:* an idle run only
+reads (`pending(limit=1)`); the repository writes its lease row only if it is missing.
+
+**Test defect found on the way.** That crashed writer never reached the starting barrier, so the
+other processes waited forever and pytest hid the child's traceback: the suite hung. Workers now
+always report (crash included), and the barrier has a 30 s timeout.
+
+**Tests.**
+- `tests/concurrency/` (new level, real spawned processes): racing reviewers, racing filings,
+  concurrent writers, and two tight-polling relays with writers: each event exactly once, no
+  stale `ClaimFiled`, nothing left pending. Stable over 8 consecutive runs.
+- `tests/integration/test_relay_lease.py` forces the dangerous interleavings in one process:
+  relay B runs inside relay A's publish; a relay loses its lease mid-run; the batch is read under
+  the lease; an idle relay writes nothing; the default lease is exactly 30 s.
+- `tests/contract/test_lease_contract.py`: one holder, renewal, expiry (strictly after), release
+  only by the holder, shared across SQLite connections, on both adapters.
+
+**Proven to fail.** Without the lease, the in-process test receives `[ClaimFiled, ReviewStarted,
+ClaimFiled, ReviewStarted]`. Without the idle check, `an idle run takes no lease, so it writes
+nothing` fails. The multi-process test caught the two-relay bug in only 1 of 3 runs, and missed the
+idle-write defect in 4 of 4 runs on a quiet machine: it is a load check, and the deterministic tests
+are the proof.
+
+**Kept out of mutation runs.** `tests/concurrency` spawns processes and takes seconds; the
+deterministic tests cover the same code. One survivor showed a real gap: nothing proved the batch
+was read under the lease (now tested). Three were equivalent and are marked.
+
+**Result.** 257 tests; mutation 663 of 663 killed; rule R-24 now includes "with several relays
+running".

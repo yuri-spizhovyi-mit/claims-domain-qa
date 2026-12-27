@@ -144,8 +144,8 @@ enforced_by = "claims/adapters/repositories.py: outbox"
 [[rule]]
 id = "R-24"
 context = "Delivery"
-title = "Committed events are delivered at least once and in order, through broker outages, crashes and restarts"
-enforced_by = "claims/application.py: OutboxRelay"
+title = "Committed events are delivered at least once and in order, through broker outages, crashes and restarts, and with several relays running"
+enforced_by = "claims/application.py: OutboxRelay; repositories.py: outbox lease"
 
 [[rule]]
 id = "R-25"
