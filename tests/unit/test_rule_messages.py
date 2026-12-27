@@ -51,13 +51,37 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("breaks, exc, message", CASES, ids=[c[2] for c in CASES])
+RULE_OF = {
+    "claim and policy ids are required": "R-06",
+    "claimed amount must be positive": "R-06",
+    "a loss cannot be reported before it happened": "R-06",
+    "an adjuster must be named": "R-08",
+    "coverage terms belong to another policy": "R-09",
+    "policy currency differs from claim currency": "R-09",
+    "a payment reference is required": "R-14",
+    "amount must be finite": "R-01",
+    "currency must be an ISO 4217 code, got 'cad'": "R-01",
+    "CAD vs USD": "R-02",
+    "policy must end after it starts": "R-03",
+    "deductible cannot be negative": "R-03",
+    "limit for fire is in another currency": "R-03",
+    "limit for fire must be positive": "R-03",
+    "a policy has a cancellation date exactly when it is cancelled": "R-05",
+    "cancellation date outside policy period": "R-05",
+}
+
+
+@pytest.mark.parametrize(
+    "breaks, exc, message",
+    [pytest.param(*case, marks=pytest.mark.rule(RULE_OF[case[2]]), id=case[2]) for case in CASES],
+)
 def test_rule_message(breaks, exc, message):
     with pytest.raises(exc) as raised:
         breaks()
     assert str(raised.value) == message
 
 
+@pytest.mark.rule("R-05")
 def test_cancelling_twice_message():
     p = a_policy()
     p.cancel(date(2026, 6, 1))

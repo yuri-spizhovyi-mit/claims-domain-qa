@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.rule("R-25")
+
 SRC = Path(__file__).resolve().parents[2] / "src" / "claims_qa"
 ROOT = SRC.parents[1]
 DOMAIN_FILES = [
@@ -53,6 +55,7 @@ def test_value_objects_and_events_are_frozen(path):
                 assert frozen or cls.name in aggregates, f"{cls.name} should be frozen"
 
 
+@pytest.mark.rule("R-20")
 def test_every_published_message_type_has_a_contract():
     from claims_qa.claims.adapters import messaging
 

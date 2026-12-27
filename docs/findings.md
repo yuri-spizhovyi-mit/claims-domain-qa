@@ -188,3 +188,35 @@ added); mutation 623 of 623 killed.
 **Kept on purpose.** Payout still ignores v1 copies. The outbox stores domain events and translates
 them at delivery, so this project can no longer produce v1; with a real broker, old messages could
 still be queued. Remove `RETIRED_VERSIONS` once no queue can hold a v1 message.
+
+## F-11: Every rule is traced to the tests that prove it (2026-12-27)
+
+**Gap.** The suite had 225 passing tests and a 100% mutation score, but no record of which
+business rule each test proved. Mutation testing shows the tests notice changes to the code; it
+can't show that a rule the business cares about has a test at all.
+
+**Change.**
+- `docs/rules.toml` lists 25 rules in the business's words, each with its context and the code
+  that enforces it.
+- Tests claim rules with `@pytest.mark.rule(...)`. Gherkin scenarios use tags like `@R-10`, which
+  a `conftest.py` hook turns into the same mark. The rule-message table gives each row its own
+  rule.
+- `tools/traceability.py` collects the suite (without running it) and writes
+  [`docs/traceability.md`](traceability.md). `tests/architecture/test_traceability.py` runs it
+  with `--check`.
+- The Allure report labels tests by context and rule (Behaviors tab).
+
+**Proven to fail**, each on purpose:
+- R-22's only mark removed: `R-22 has no test: A payout is for a positive amount and is sent once`.
+- A mark changed to R-99: `unknown rule R-99 claimed by ...test_payout_cannot_be_sent_twice_or_be_zero`.
+- A mark added without regenerating: `docs/traceability.md is out of date`.
+
+**What the matrix shows.** No rule is untested. The thinnest are R-22 (one unit test) and R-03
+(two unit tests). Filing rules (R-06) are proved only by unit tests, and delivery (R-23, R-24)
+only above the unit level, which fits where those rules live.
+
+**Trap found on the way.** mutmut copies only the folders in `also_copy` and does not create the
+folder for a single file, so `docs/rules.toml` alone failed to copy. The whole `docs` folder is
+copied instead.
+
+**Result.** 226 tests; 25 of 25 rules traced; mutation 623 of 623 killed.

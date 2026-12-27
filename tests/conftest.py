@@ -1,4 +1,7 @@
 import os
+import re
+import tomllib
+from pathlib import Path
 
 from hypothesis import HealthCheck, settings
 
@@ -23,6 +26,28 @@ LAYERS = {
     "architecture": "Architecture rules",
 }
 
+# --- Requirements traceability (docs/rules.toml, tools/traceability.py) ---------------------
+RULES = {
+    r["id"]: r
+    for r in tomllib.loads((Path(__file__).resolve().parents[1] / "docs" / "rules.toml").read_text())["rule"]
+}
+RULE_TAG = re.compile(r"R-\d{2}")
+
+
+def pytest_bdd_apply_tag(tag, function):
+    """A Gherkin tag such as @R-12 becomes @pytest.mark.rule("R-12")."""
+    import pytest
+
+    if RULE_TAG.fullmatch(tag):
+        pytest.mark.rule(tag)(function)
+        return True
+    return None
+
+
+def rules_of(node) -> list[str]:
+    return sorted({rid for m in node.iter_markers("rule") for rid in m.args})
+
+
 try:
     import allure
 except ImportError:  # allure-pytest is optional outside CI
@@ -38,3 +63,8 @@ if allure is not None:
         if layer:
             allure.dynamic.parent_suite(layer)
             allure.dynamic.label("layer", layer)
+        for rid in rules_of(request.node):  # the Behaviors tab: context > rule > tests
+            rule = RULES.get(rid)
+            if rule:
+                allure.dynamic.feature(rule["context"])
+                allure.dynamic.story(f"{rid} {rule['title']}")

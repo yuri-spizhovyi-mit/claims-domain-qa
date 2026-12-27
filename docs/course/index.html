@@ -91,8 +91,8 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
    <h1>Testing a domain-driven design</h1>
    <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
    <div class="facts">
-    <div><b>16</b>lessons</div>
-    <div><b>225</b>tests, all passing</div>
+    <div><b>17</b>lessons</div>
+    <div><b>226</b>tests, all passing</div>
     <div><b>4 / 4</b>architecture rules kept</div>
     <div><b>100%</b>mutants killed, up from 70%</div>
    </div>
@@ -119,7 +119,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
   </div>
  </div>
 </header>
-<nav class="nav" aria-label="Lessons"><div class="navin" id="nav"><a href="#setup">0. Set up the project and its repository</a><a href="#domain">1. Learn the domain before you test it</a><a href="#value-objects">2. Value objects</a><a href="#aggregates">3. Aggregates</a><a href="#transitions">4. The transition table</a><a href="#boundaries">5. Boundary values for a domain service</a><a href="#properties">6. Property-based testing</a><a href="#stateful">7. Stateful testing</a><a href="#repositories">8. Repository contract tests</a><a href="#contracts">9. Contracts between contexts</a><a href="#outbox">10. Delivery under failure</a><a href="#integration">11. Integration through the composition root</a><a href="#bdd">12. BDD in the ubiquitous language</a><a href="#architecture">13. Architecture tests</a><a href="#mutation">14. Mutation testing</a><a href="#ci">15. Put it in CI</a></div><div class="prog"><i id="prog"></i></div></nav>
+<nav class="nav" aria-label="Lessons"><div class="navin" id="nav"><a href="#setup">0. Set up the project and its repository</a><a href="#domain">1. Learn the domain before you test it</a><a href="#value-objects">2. Value objects</a><a href="#aggregates">3. Aggregates</a><a href="#transitions">4. The transition table</a><a href="#boundaries">5. Boundary values for a domain service</a><a href="#properties">6. Property-based testing</a><a href="#stateful">7. Stateful testing</a><a href="#repositories">8. Repository contract tests</a><a href="#contracts">9. Contracts between contexts</a><a href="#outbox">10. Delivery under failure</a><a href="#integration">11. Integration through the composition root</a><a href="#bdd">12. BDD in the ubiquitous language</a><a href="#architecture">13. Architecture tests</a><a href="#traceability">14. Requirements traceability</a><a href="#mutation">15. Mutation testing</a><a href="#ci">16. Put it in CI</a></div><div class="prog"><i id="prog"></i></div></nav>
 <main>
 <section class="band lesson" id="setup">
  <div class="wrap">
@@ -130,7 +130,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
   <div class="cols">
    <div>
     <h3>Why it matters</h3><p>A test you cannot run is an opinion. Setting up once, the same way CI does, means every result in the later lessons is one you saw yourself.</p>
-    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>225 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
+    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>226 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>git remote add origin https://github.com/&lt;you&gt;/claims-domain-qa.git
 git push -u origin main
@@ -138,7 +138,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e &quot;.[test]&quot;
-pytest -q                        # 225 passed</code></pre></figure>
+pytest -q                        # 226 passed</code></pre></figure>
     <div class="run"><b>Run it</b><code>pytest -q</code></div>
     <div class="ex"><b>Your turn</b><p>Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.</p></div>
    </div>
@@ -537,9 +537,36 @@ layers = [&quot;claims_qa.claims.adapters&quot;, &quot;claims_qa.claims.applicat
   </div>
  </div>
 </section>
-<section class="band lesson" id="mutation">
+<section class="band lesson" id="traceability">
  <div class="wrap">
   <header class="lh"><span class="num">Lesson 14</span>
+   <label class="done"><input type="checkbox" id="done-traceability" data-l="traceability"> Done</label></header>
+  <h2>Requirements traceability: every rule has a test</h2>
+  <p class="point">Write the rules down once, in the business's words, and make each test say which rule it proves. Then a tool can tell you which rules nobody tests.</p>
+  <div class="cols">
+   <div>
+    <h3>Why it matters</h3><p>Mutation testing tells you the tests catch changes to the code. It can't tell you a rule was never written as code or as a test. A claims handler, an auditor or a new tester asks a different question: <i>which test proves that a cancelled policy pays nothing?</i> The traceability matrix answers it, and a test makes sure the answer stays true (finding F-11).</p>
+    <h3>Step by step</h3><ol class="steps"><li><b>Catalogue the rules</b> in <code>docs/rules.toml</code>: an id that is never reused, the context, the rule in plain words, and the code that enforces it. Twenty-five rules, from exact money to delivery under failure.</li><li><b>Mark each test</b> with the rules it proves: <code>@pytest.mark.rule("R-12")</code>. A module-wide rule goes in <code>pytestmark</code>; a parametrized table can give each row its own rule with <code>pytest.param(..., marks=...)</code>.</li><li><b>Tag Gherkin scenarios</b> with <code>@R-12</code>. A small hook in <code>conftest.py</code> turns the tag into the same mark, so the claims team’s scenarios count too.</li><li><b>Generate the matrix.</b> <code>tools/traceability.py</code> collects the suite without running it (under a second) and writes <code>docs/traceability.md</code>: rules down the side, test levels across, then every test under its rule.</li><li><b>Check it in CI.</b> One test runs the tool with <code>--check</code>. It fails if a rule has no test, a mark names a rule that doesn’t exist, or the matrix file is out of date. All three were proven by breaking them on purpose.</li><li><b>Read it like a reviewer.</b> Look for rules proved at one level only, and rules with one test. Here, R-22 (a payout is positive and sent once) rests on a single unit test, and R-03 (a valid policy) on two.</li><li><b>See it in the report.</b> The same marks label each test in Allure, so the Behaviors tab groups the suite by context, then rule.</li></ol>
+   </div>
+   <div><figure class="code"><figcaption><span>docs/rules.toml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>[[rule]]
+id = &quot;R-10&quot;
+context = &quot;Claims&quot;
+title = &quot;A loss outside the policy period, or on or after cancellation, is rejected&quot;
+enforced_by = &quot;claims/domain.py: settle&quot;</code></pre></figure><figure class="code"><figcaption><span>tests/acceptance/features/claim_settlement.feature</span><button type="button" class="copy">Copy</button></figcaption><pre><code>  @R-04 @R-10
+  Scenario: A loss after cancellation is not covered
+    Given the policy was cancelled on 2026-05-01
+    When the holder files a &quot;water_damage&quot; claim for 3000.00 CAD on 2026-05-01
+    And an adjuster assesses it
+    Then the claim is rejected because &quot;policy not in force on the incident date&quot;</code></pre></figure>
+    <div class="run"><b>Run it</b><code>python tools/traceability.py --check &amp;&amp; pytest tests/architecture/test_traceability.py -v</code></div>
+    <div class="ex"><b>Your turn</b><p>Add rule R-26 to <code>docs/rules.toml</code>: “a withdrawn claim is never paid”. Run the check and read the failure. Then decide which existing tests already prove it, mark them, and regenerate the matrix. If none does, write one at the level you think fits, and explain the choice.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="band lesson" id="mutation">
+ <div class="wrap">
+  <header class="lh"><span class="num">Lesson 15</span>
    <label class="done"><input type="checkbox" id="done-mutation" data-l="mutation"> Done</label></header>
   <h2>Mutation testing: test the tests</h2>
   <p class="point">mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.</p>
@@ -565,13 +592,13 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
 </section>
 <section class="band lesson" id="ci">
  <div class="wrap">
-  <header class="lh"><span class="num">Lesson 15</span>
+  <header class="lh"><span class="num">Lesson 16</span>
    <label class="done"><input type="checkbox" id="done-ci" data-l="ci"> Done</label></header>
   <h2>Put it in CI: fast on every push, deep every night</h2>
   <p class="point">Run architecture rules and the full suite on each pull request, and the slow checks every night.</p>
   <div class="cols">
    <div>
-    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 225 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
+    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 226 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
     <h3>Step by step</h3><ol class="steps"><li><b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.</li><li><code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.</li><li><b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut with fixed inputs. The score goes to the run summary, and the job fails if any mutant survives.</li><li><b>report</b> job, on <code>main</code> only: the 3.13 test run writes Allure results; the job fetches the trend history from the report already on GitHub Pages, adds failure categories, generates the HTML and deploys it. A fresh checkout never holds the history, so it has to come from the published site.</li><li>After you push, open the repository’s <b>Actions</b> tab and check that the first run is green, then open the Allure report from the README badge.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>.github/workflows/ci.yml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>jobs:
@@ -595,7 +622,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
 <footer class="band">
  <div class="wrap">
   <h2>Where to go next</h2>
-  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4, 10 and 14 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 623 mutants are still killed: lesson 14 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4, 10 and 15 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 623 mutants are still killed: lesson 15 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
   <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
  </div>
 </footer>

@@ -21,6 +21,7 @@ def repo(request):
         conn.close()
 
 
+@pytest.mark.rule("R-16")
 @pytest.mark.parametrize("state", list(ClaimStatus))
 def test_round_trips_every_state(repo, state):
     claim = a_claim().in_state(state).build()
@@ -29,6 +30,7 @@ def test_round_trips_every_state(repo, state):
     assert loaded == claim  # dataclass equality: every persisted field
 
 
+@pytest.mark.rule("R-16")
 def test_returns_a_copy_not_the_stored_object(repo):
     claim = a_claim().build()
     repo.add(claim, [])
@@ -37,6 +39,7 @@ def test_returns_a_copy_not_the_stored_object(repo):
     assert repo.get("C-1").status is ClaimStatus.FILED, "changes must not persist without save()"
 
 
+@pytest.mark.rule("R-16", "R-17")
 def test_save_persists_changes_and_bumps_version(repo):
     repo.add(a_claim().build(), [])
     claim = repo.get("C-1")
@@ -48,6 +51,7 @@ def test_save_persists_changes_and_bumps_version(repo):
     assert loaded.version == v + 1 == claim.version
 
 
+@pytest.mark.rule("R-17")
 def test_lost_update_is_detected(repo):
     repo.add(a_claim().build(), [])
     alice, bob = repo.get("C-1"), repo.get("C-1")
@@ -59,12 +63,14 @@ def test_lost_update_is_detected(repo):
     assert repo.get("C-1").status is ClaimStatus.UNDER_REVIEW
 
 
+@pytest.mark.rule("R-17")
 def test_duplicate_add_is_refused(repo):
     repo.add(a_claim().build(), [])
     with pytest.raises(ConcurrencyConflict):
         repo.add(a_claim().build(), [])
 
 
+@pytest.mark.rule("R-17")
 def test_missing_claim(repo):
     with pytest.raises(ClaimNotFound):
         repo.get("nope")
@@ -72,6 +78,7 @@ def test_missing_claim(repo):
         repo.save(a_claim().build(), [])
 
 
+@pytest.mark.rule("R-16")
 def test_money_keeps_exact_cents(repo):
     claim = a_claim().claiming("1234.56").in_state(ClaimStatus.UNDER_REVIEW).build()
     claim.assess(terms(deductible=cad("0.07")))
@@ -80,6 +87,7 @@ def test_money_keeps_exact_cents(repo):
     assert str(repo.get("C-1").payable) == "1234.49 CAD"
 
 
+@pytest.mark.rule("R-17")
 def test_errors_name_the_claim(repo):
     """Operators read these in logs: the id must be in them."""
     with pytest.raises(ClaimNotFound) as raised:
@@ -94,6 +102,7 @@ def test_errors_name_the_claim(repo):
     assert str(raised.value) == "claim C-1 already exists"
 
 
+@pytest.mark.rule("R-17")
 def test_conflict_message_names_the_versions(repo):
     repo.add(a_claim().build(), [])
     alice, bob = repo.get("C-1"), repo.get("C-1")
@@ -105,6 +114,7 @@ def test_conflict_message_names_the_versions(repo):
     assert str(raised.value) in ("claim C-1: stored v2, saving v1", "claim C-1 changed since v1")
 
 
+@pytest.mark.rule("R-16")
 def test_keeps_the_currency(repo):
     from claims_qa.shared.money import Money
 

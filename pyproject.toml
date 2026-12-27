@@ -31,7 +31,10 @@ where = ["src"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 bdd_features_base_dir = "tests/acceptance/features"
-markers = ["slow: long-running property tests (nightly profile)"]
+markers = [
+    "slow: long-running property tests (nightly profile)",
+    "rule(*ids): the business rules (docs/rules.toml) this test proves; see docs/traceability.md",
+]
 
 [tool.coverage.run]
 source = ["claims_qa"]
@@ -79,4 +82,4 @@ source_paths = [
   "src/claims_qa/claims/application.py", "src/claims_qa/claims/adapters", "src/claims_qa/payout",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/property", "tests/contract", "tests/integration", "tests/acceptance"]
-also_copy = ["tests", "src"]
+also_copy = ["tests", "src", "docs"]

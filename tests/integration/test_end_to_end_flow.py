@@ -18,6 +18,7 @@ def app(request):
     return app
 
 
+@pytest.mark.rule("R-14", "R-19", "R-21")
 def test_approved_claim_flows_to_a_payout_and_back(app):
     app.claims.file_claim("C-1", "POL-1", LossType.WATER_DAMAGE, date(2026, 6, 1), date(2026, 6, 2), cad(3000))
     app.claims.start_review("C-1", "adj-1")
@@ -39,6 +40,7 @@ def test_approved_claim_flows_to_a_payout_and_back(app):
     assert len(app.payouts.payouts) == 1
 
 
+@pytest.mark.rule("R-21")
 def test_rejected_claim_produces_no_payout(app):
     app.claims.file_claim("C-2", "POL-1", LossType.THEFT, date(2026, 6, 1), date(2026, 6, 1), cad(3000))
     app.claims.start_review("C-2", "adj-1")
@@ -47,11 +49,13 @@ def test_rejected_claim_produces_no_payout(app):
     assert app.payouts.payouts == {}
 
 
+@pytest.mark.rule("R-18")
 def test_acl_maps_water_damage_to_the_water_peril(app):
     terms = app.claims._coverage.terms_for("POL-1", LossType.WATER_DAMAGE, date(2026, 6, 1))
     assert terms.limit == cad(10000)
 
 
+@pytest.mark.rule("R-18")
 def test_unknown_policy_is_reported_not_guessed(app):
     app.claims.file_claim("C-3", "POL-404", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(10))
     app.claims.start_review("C-3", "adj-1")
@@ -59,6 +63,7 @@ def test_unknown_policy_is_reported_not_guessed(app):
         app.claims.assess("C-3")
 
 
+@pytest.mark.rule("R-15")
 def test_no_op_command_publishes_nothing(app):
     app.claims.file_claim("C-4", "POL-1", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(900))
     app.claims.start_review("C-4", "adj-1")
@@ -69,6 +74,7 @@ def test_no_op_command_publishes_nothing(app):
     assert len(app.bus.events) == before
 
 
+@pytest.mark.rule("R-07")
 def test_withdrawal_through_the_service(app):
     app.claims.file_claim("C-5", "POL-1", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(900))
     claim = app.claims.withdraw("C-5")
@@ -77,6 +83,7 @@ def test_withdrawal_through_the_service(app):
     assert type(app.bus.events[-1]).__name__ == "ClaimWithdrawn"
 
 
+@pytest.mark.rule("R-18")
 def test_unknown_policy_error_names_the_policy(app):
     app.claims.file_claim("C-6", "POL-404", LossType.FIRE, date(2026, 6, 1), date(2026, 6, 1), cad(10))
     app.claims.start_review("C-6", "adj-1")

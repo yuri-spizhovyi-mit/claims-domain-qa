@@ -46,12 +46,14 @@ def approvals(draw):
     )
 
 
+@pytest.mark.rule("R-19")
 @pytest.mark.parametrize("version", sorted(V))
 def test_schemas_are_valid(version):
     Draft202012Validator.check_schema(V[version].schema)
 
 
 # --- Producer side ------------------------------------------------------------------------
+@pytest.mark.rule("R-19")
 @given(approvals())
 def test_producer_publishes_every_version_and_each_matches_its_schema(event):
     messages = to_messages(event)
@@ -61,6 +63,7 @@ def test_producer_publishes_every_version_and_each_matches_its_schema(event):
         assert not errors, [e.message for e in errors]
 
 
+@pytest.mark.rule("R-19")
 @given(approvals())
 def test_v2_carries_the_approved_payment_exactly(event):
     (v2,) = to_messages(event)
@@ -70,6 +73,7 @@ def test_v2_carries_the_approved_payment_exactly(event):
     assert (v2["loss_type"], v2["adjuster"]) == (event.loss_type.value, event.adjuster)
 
 
+@pytest.mark.rule("R-19")
 @pytest.mark.parametrize(
     "event",
     [ClaimFiled("C-1", "P-1", LossType.FIRE, Money.of(1)), ClaimPaid("C-1", "PAY-1")],
@@ -78,6 +82,7 @@ def test_internal_events_are_not_published(event):
     assert to_messages(event) == []
 
 
+@pytest.mark.rule("R-19")
 def test_bus_publishes_each_public_event_after_internal_ones():
     """Internal events are skipped, not a reason to stop: the approval behind them still goes out."""
     bus, seen = InMemoryBus(), []
@@ -102,6 +107,7 @@ def _v2(cid, cents, cur, loss="fire"):
             "payable": {"amount_minor": cents, "currency": cur}, "loss_type": loss, "adjuster": "adj-1"}
 
 
+@pytest.mark.rule("R-21")
 @given(ids, amounts_minor, currencies)
 def test_consumer_accepts_every_schema_valid_v2_message(cid, cents, cur):
     msg = _v2(cid, cents, cur)
@@ -111,6 +117,7 @@ def test_consumer_accepts_every_schema_valid_v2_message(cid, cents, cur):
     assert int(payout.amount.amount * 100) == cents
 
 
+@pytest.mark.rule("R-20", "R-21")
 @given(ids, amounts_minor, currencies, st.booleans())
 def test_a_retired_v1_copy_is_ignored_in_either_order(cid, cents, cur, v1_first):
     """A v1 copy (from before the retirement, still queued somewhere) is skipped, not refused."""
@@ -123,6 +130,7 @@ def test_a_retired_v1_copy_is_ignored_in_either_order(cid, cents, cur, v1_first)
     assert svc.payouts == {cid: payout}
 
 
+@pytest.mark.rule("R-21")
 def test_unknown_future_version_is_refused_loudly():
     with pytest.raises(UnsupportedMessage) as raised:
         PayoutService().on_message({**_v2("C-1", 100, "CAD"), "schema_version": 3})
@@ -130,6 +138,7 @@ def test_unknown_future_version_is_refused_loudly():
 
 
 # --- Breaking shapes are refused -----------------------------------------------------
+@pytest.mark.rule("R-19")
 @pytest.mark.parametrize(
     "version, mutate",
     [
@@ -152,6 +161,7 @@ def test_schema_rejects_breaking_shapes(version, mutate):
 
 
 # --- Expand and contract: who may stop publishing what -----------------------------------
+@pytest.mark.rule("R-20")
 def test_every_version_a_consumer_reads_is_still_published():
     """The 'can I retire v1?' check. Fails if Claims drops a version someone still reads."""
     for consumer, reads in CONSUMERS.items():
@@ -160,6 +170,7 @@ def test_every_version_a_consumer_reads_is_still_published():
             assert not missing, f"{consumer} still reads {message_type} v{sorted(missing)}"
 
 
+@pytest.mark.rule("R-20")
 def test_nothing_is_published_that_no_consumer_reads():
     """The contract half of expand and contract: once every consumer has moved on, the old
     version must go, so a finished migration can't leave a dead version behind."""
@@ -168,11 +179,13 @@ def test_nothing_is_published_that_no_consumer_reads():
     assert not unread, f"claims.claim_approved v{sorted(unread)} is published but no consumer reads it"
 
 
+@pytest.mark.rule("R-20")
 def test_payout_declares_what_its_code_reads():
     """The registry is only useful if it is true: Payout's entry must match its code."""
     assert set(CONSUMERS["payout"]["claims.claim_approved"]) == set(payout_app.SUPPORTED_VERSIONS)
 
 
+@pytest.mark.rule("R-20")
 def test_every_published_version_has_a_schema():
     for v in messaging.PUBLISHED_VERSIONS:
         assert CONTRACTS.joinpath(f"claim_approved.v{v}.json").is_file()

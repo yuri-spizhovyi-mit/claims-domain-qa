@@ -15,6 +15,8 @@ from claims_qa.claims.domain import ClaimStatus, LossType
 from claims_qa.payout.application import PayoutService
 from tests.builders import a_policy, cad
 
+pytestmark = pytest.mark.rule("R-24")
+
 
 class Broker:
     """Wraps the bus; `down_for` makes the next N publishes fail."""
@@ -60,6 +62,7 @@ def test_a_broker_outage_delays_the_approval_but_never_loses_it(storage):
     assert app.claims._repo.pending() == []
 
 
+@pytest.mark.rule("R-21")
 def test_a_crash_after_publishing_redelivers_and_payout_stays_single():
     app, broker = wired()
     approve(app)
@@ -127,6 +130,7 @@ def test_relay_reports_how_many_it_delivered_and_starts_clean():
     assert app.relay.run_once() == 0
 
 
+@pytest.mark.rule("R-23")
 def test_without_a_relay_the_service_still_commits():
     """The default after_commit does nothing: commands never depend on delivery."""
     conn = sqlite3.connect(":memory:")

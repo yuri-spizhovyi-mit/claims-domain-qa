@@ -3,6 +3,7 @@ and marking delivered, and process restarts. Once the broker is healthy again an
 drains, nothing is lost, each claim's events arrive in order, and each approved claim has exactly
 one payout (F-09)."""
 
+import pytest
 import sqlite3
 from datetime import date
 
@@ -161,3 +162,4 @@ class Delivery(RuleBasedStateMachine):
 
 
 TestDelivery = Delivery.TestCase
+TestDelivery.pytestmark = [pytest.mark.rule("R-21", "R-24")]

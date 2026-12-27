@@ -1,12 +1,16 @@
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from claims_qa.shared.money import Money
 from tests.strategies import money
 
+pytestmark = pytest.mark.rule("R-01")
+
 m = money(max_cents=10**12)
 
 
+@pytest.mark.rule("R-02")
 @given(m, m)
 def test_addition_commutes(a, b):
     assert a + b == b + a

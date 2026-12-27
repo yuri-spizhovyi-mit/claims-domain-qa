@@ -1,6 +1,7 @@
 """Stateful property test: Hypothesis drives a claim with random command sequences and
 compares it to a tiny reference model after every step."""
 
+import pytest
 from datetime import date
 
 from hypothesis import strategies as st
@@ -119,3 +120,4 @@ class ClaimLifecycle(RuleBasedStateMachine):
 
 
 TestClaimLifecycle = ClaimLifecycle.TestCase
+TestClaimLifecycle.pytestmark = [pytest.mark.rule("R-07", "R-12", "R-15")]

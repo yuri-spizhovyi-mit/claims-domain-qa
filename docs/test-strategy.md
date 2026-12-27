@@ -31,6 +31,7 @@ The Claims context is hexagonal: `domain` ← `ports` ← `application` ← `ada
 | Delivery (transactional outbox) | `tests/contract/test_outbox_contract.py`, `tests/integration/test_outbox_delivery.py`, `tests/property/test_outbox_machine.py` | one contract on both adapters, failure injection, Hypothesis stateful | claim and events committed together; delivery at least once and in order; random outages, crashes and restarts end with nothing lost and one payout per approval | an approval saved but never delivered, so never paid |
 | Context integration | `tests/integration/` | composition root, both storages | Claims → bus → Payout → payment confirmation, end to end | wiring and ACL mapping errors |
 | Ubiquitous language | `tests/acceptance/` | pytest-bdd | business rules in the claims team's own words | a rule the business states but the code doesn't keep |
+| Traceability | `docs/rules.toml`, `tools/traceability.py`, `tests/architecture/test_traceability.py` | rule marks on tests, collected into a generated matrix | every rule has a test; every claimed rule exists; the matrix matches the suite | a rule nobody tests, or a test nobody can explain |
 | Architecture | `tests/architecture/` | import-linter + AST | contexts stay independent; layers point inward; domain does no I/O, reads no clock or randomness; events and value objects are frozen | the slow erosion that makes a DDD codebase stop being one |
 | Test quality | nightly CI | mutmut | how many deliberate bugs in the domain the tests kill | tests that run the code but check nothing |
 

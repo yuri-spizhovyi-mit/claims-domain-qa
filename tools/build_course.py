@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>225 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>226 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 225 passed""")],
+pytest -q                        # 226 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -407,6 +407,34 @@ layers = ["claims_qa.claims.adapters", "claims_qa.claims.application",
 )
 
 lesson(
+    id="traceability", title="Requirements traceability: every rule has a test",
+    point="Write the rules down once, in the business's words, and make each test say which rule it proves. Then a tool can tell you which rules nobody tests.",
+    why="Mutation testing tells you the tests catch changes to the code. It can't tell you a rule was never written as code or as a test. A claims handler, an auditor or a new tester asks a different question: <i>which test proves that a cancelled policy pays nothing?</i> The traceability matrix answers it, and a test makes sure the answer stays true (finding F-11).",
+    steps=[
+        "<b>Catalogue the rules</b> in <code>docs/rules.toml</code>: an id that is never reused, the context, the rule in plain words, and the code that enforces it. Twenty-five rules, from exact money to delivery under failure.",
+        "<b>Mark each test</b> with the rules it proves: <code>@pytest.mark.rule(\"R-12\")</code>. A module-wide rule goes in <code>pytestmark</code>; a parametrized table can give each row its own rule with <code>pytest.param(..., marks=...)</code>.",
+        "<b>Tag Gherkin scenarios</b> with <code>@R-12</code>. A small hook in <code>conftest.py</code> turns the tag into the same mark, so the claims team’s scenarios count too.",
+        "<b>Generate the matrix.</b> <code>tools/traceability.py</code> collects the suite without running it (under a second) and writes <code>docs/traceability.md</code>: rules down the side, test levels across, then every test under its rule.",
+        "<b>Check it in CI.</b> One test runs the tool with <code>--check</code>. It fails if a rule has no test, a mark names a rule that doesn’t exist, or the matrix file is out of date. All three were proven by breaking them on purpose.",
+        "<b>Read it like a reviewer.</b> Look for rules proved at one level only, and rules with one test. Here, R-22 (a payout is positive and sent once) rests on a single unit test, and R-03 (a valid policy) on two.",
+        "<b>See it in the report.</b> The same marks label each test in Allure, so the Behaviors tab groups the suite by context, then rule.",
+    ],
+    code=[("docs/rules.toml", """[[rule]]
+id = "R-10"
+context = "Claims"
+title = "A loss outside the policy period, or on or after cancellation, is rejected"
+enforced_by = "claims/domain.py: settle\""""),
+          ("tests/acceptance/features/claim_settlement.feature", """  @R-04 @R-10
+  Scenario: A loss after cancellation is not covered
+    Given the policy was cancelled on 2026-05-01
+    When the holder files a "water_damage" claim for 3000.00 CAD on 2026-05-01
+    And an adjuster assesses it
+    Then the claim is rejected because "policy not in force on the incident date\"""")],
+    run="python tools/traceability.py --check && pytest tests/architecture/test_traceability.py -v",
+    exercise="Add rule R-26 to <code>docs/rules.toml</code>: “a withdrawn claim is never paid”. Run the check and read the failure. Then decide which existing tests already prove it, mark them, and regenerate the matrix. If none does, write one at the level you think fits, and explain the choice.",
+)
+
+lesson(
     id="mutation", title="Mutation testing: test the tests",
     point="mutmut plants small bugs in the domain code. A mutant your tests don’t catch is a place where a real bug could hide.",
     why="Coverage says a line ran; it doesn’t say anything checked the result. Mutation testing does. This project started at <b>178 of 253</b> mutants killed (70%), with 152 passing tests and full coverage of the rules. Sorting the 75 survivors into four groups and fixing each group took the domain to <b>249 of 249</b> (100%) (finding F-05).",
@@ -437,7 +465,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 225 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 226 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",

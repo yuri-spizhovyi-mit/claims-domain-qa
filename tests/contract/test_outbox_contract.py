@@ -17,6 +17,8 @@ from claims_qa.shared.money import Money
 from tests.builders import a_claim
 from tests.strategies import loss_types, positive_money
 
+pytestmark = pytest.mark.rule("R-23")
+
 
 @pytest.fixture(params=["memory", "sqlite"])
 def repo(request):
@@ -32,6 +34,7 @@ FILED = ClaimFiled("C-1", "POL-1", LossType.FIRE, Money.of(100))
 REVIEW = ReviewStarted("C-1", "adj-1")
 
 
+@pytest.mark.rule("R-24")
 def test_events_are_stored_with_the_claim_in_order(repo):
     repo.add(a_claim().build(), [FILED, REVIEW])
     assert [e for _, e in repo.pending()] == [FILED, REVIEW]
@@ -39,6 +42,7 @@ def test_events_are_stored_with_the_claim_in_order(repo):
     assert ids == sorted(ids) and len(set(ids)) == 2
 
 
+@pytest.mark.rule("R-24")
 def test_save_appends_after_earlier_events(repo):
     repo.add(a_claim().build(), [FILED])
     claim = repo.get("C-1")
@@ -92,6 +96,7 @@ def test_save_of_a_missing_claim_stores_no_events(repo):
     assert repo.pending() == []
 
 
+@pytest.mark.rule("R-24")
 def test_sqlite_outbox_survives_a_restart():
     """A new repository on the same database (a restarted process) still sees what's pending."""
     conn = sqlite3.connect(":memory:")

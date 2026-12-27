@@ -1,5 +1,6 @@
 """Rules the settlement must keep for every input, not just the examples we thought of."""
 
+import pytest
 from decimal import Decimal
 
 from hypothesis import given
@@ -8,6 +9,8 @@ from hypothesis import strategies as st
 from claims_qa.claims.domain import CoverageTerms, settle
 from claims_qa.shared.money import Money
 from tests.strategies import coverage_terms, positive_money
+
+pytestmark = pytest.mark.rule("R-12")
 
 
 @given(positive_money, coverage_terms())
@@ -24,6 +27,7 @@ def test_never_negative(claimed, terms):
     assert not payable.is_negative
 
 
+@pytest.mark.rule("R-13")
 @given(positive_money, coverage_terms())
 def test_rejected_exactly_when_nothing_is_payable(claimed, terms):
     payable, reason = settle(claimed, terms)
