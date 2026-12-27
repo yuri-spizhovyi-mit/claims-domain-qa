@@ -22,7 +22,7 @@ lesson(
         "Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.",
         "Make a virtual environment so the tools of this project never mix with another’s.",
         "Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.",
-        "Run everything once. You should see <b>257 passed</b>. That is your baseline: from now on, every red test is something you changed.",
+        "Run everything once. You should see <b>293 passed</b>. That is your baseline: from now on, every red test is something you changed.",
     ],
     code=[("terminal", """git remote add origin https://github.com/<you>/claims-domain-qa.git
 git push -u origin main
@@ -30,7 +30,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 pip install -e ".[test]"
-pytest -q                        # 257 passed""")],
+pytest -q                        # 293 passed""")],
     run="pytest -q",
     exercise="Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.",
 )
@@ -97,6 +97,7 @@ lesson(
         "<b>When</b>: send one command.",
         "<b>Then</b>: assert the exact list of events, or that the command was refused <i>and nothing changed</i>.",
         "Name only what matters to the test: <code>a_claim().claiming(5000).in_state(UNDER_REVIEW)</code>. Everything else has a valid default.",
+        "<b>Test the rule for the object’s whole life, not only its constructor.</b> Policy and Payout checked their rules when built, and every test passed. A probe then showed a policy whose limits changed when the caller edited the dict it had passed in, and a sent payout that could have its status reset and be <i>sent again</i>. Both are now frozen, with <code>cancel</code> and <code>send</code> as the only ways to change status (finding F-13). Tests try each way round: editing the dict, reassigning each field, sending a hundred times.",
     ],
     code=[("tests/builders.py", """def build(self) -> Claim:
     \"\"\"Reach the target state through the public API, never by setting fields.\"\"\"
@@ -506,7 +507,7 @@ mutmut show "claims_qa.claims.domain.xǁClaimǁassess__mutmut_29"
 lesson(
     id="ci", title="Put it in CI: fast on every push, deep every night",
     point="Run architecture rules and the full suite on each pull request, and the slow checks every night.",
-    why="Tests only protect what they run on. Split by cost: the 257 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
+    why="Tests only protect what they run on. Split by cost: the 293 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.",
     steps=[
         "<b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.",
         "<code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.",

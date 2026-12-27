@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
+from types import MappingProxyType
 
 from claims_qa.shared.money import Money
 
@@ -25,18 +27,23 @@ class PolicyError(ValueError):
     pass
 
 
-@dataclass
+@dataclass(frozen=True)
 class Policy:
+    """Valid for its whole life, not only when built (finding F-13): fields can't be reassigned,
+    limits are a read-only copy of what was passed in, and `cancel` is the one change allowed.
+    To change anything else, build a new policy (`dataclasses.replace`), which is checked again."""
+
     policy_id: str
     holder: str
     starts_on: date
     ends_on: date
     deductible: Money
-    limits: dict[Peril, Money] = field(default_factory=dict)
+    limits: Mapping[Peril, Money] = field(default_factory=dict)
     status: PolicyStatus = PolicyStatus.ACTIVE
     cancelled_on: date | None = None
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "limits", MappingProxyType(dict(self.limits)))
         if self.ends_on <= self.starts_on:
             raise PolicyError("policy must end after it starts")
         if (self.status is PolicyStatus.CANCELLED) != (self.cancelled_on is not None):
@@ -61,5 +68,5 @@ class Policy:
             raise PolicyError("policy already cancelled")
         if not (self.starts_on <= on <= self.ends_on):
             raise PolicyError("cancellation date outside policy period")
-        self.status = PolicyStatus.CANCELLED
-        self.cancelled_on = on
+        object.__setattr__(self, "status", PolicyStatus.CANCELLED)
+        object.__setattr__(self, "cancelled_on", on)

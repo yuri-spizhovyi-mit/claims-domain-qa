@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -24,8 +25,11 @@ def policy(ctx, pid, start, end):
 
 @given(parsers.parse('it covers "{peril}" up to {limit} {cur} with a deductible of {ded} {cur2}'))
 def covers(ctx, peril, limit, cur, ded, cur2):
-    ctx["policy"].limits[Peril(peril)] = Money.of(limit, cur)
-    ctx["policy"].deductible = Money.of(ded, cur2)
+    # A policy can't be edited (F-13): build the covered version, which is validated again
+    policy = ctx["policy"]
+    ctx["policy"] = replace(policy, limits={**policy.limits, Peril(peril): Money.of(limit, cur)},
+                            deductible=Money.of(ded, cur2))
+    ctx["app"].policies[policy.policy_id] = ctx["policy"]
 
 
 @given(parsers.parse("the policy was cancelled on {day}"))

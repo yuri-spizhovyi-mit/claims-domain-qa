@@ -9,7 +9,7 @@ Each number is how many tests prove the rule at that level (a parametrized test 
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [R-01](#r-01) | Shared kernel | 12 | 6 | · | · | · | · | · | **18** |
 | [R-02](#r-02) | Shared kernel | 4 | 1 | · | · | · | · | · | **5** |
-| [R-03](#r-03) | Policy | 2 | · | · | · | · | · | · | **2** |
+| [R-03](#r-03) | Policy | 9 | 1 | · | · | · | · | · | **10** |
 | [R-04](#r-04) | Policy | 2 | · | · | · | · | 1 | · | **3** |
 | [R-05](#r-05) | Policy | 5 | · | · | · | · | · | · | **5** |
 | [R-06](#r-06) | Claims | 8 | · | · | · | · | · | · | **8** |
@@ -28,7 +28,7 @@ Each number is how many tests prove the rule at that level (a parametrized test 
 | [R-19](#r-19) | Published language | · | · | 6 | 1 | · | 1 | · | **8** |
 | [R-20](#r-20) | Published language | · | · | 5 | · | · | · | 1 | **6** |
 | [R-21](#r-21) | Payout | 4 | 1 | 3 | 4 | 1 | 2 | · | **15** |
-| [R-22](#r-22) | Payout | 1 | · | · | · | · | · | · | **1** |
+| [R-22](#r-22) | Payout | 7 | 2 | · | · | · | · | · | **9** |
 | [R-23](#r-23) | Delivery | · | · | 11 | 1 | 3 | · | · | **15** |
 | [R-24](#r-24) | Delivery | · | 1 | 8 | 15 | 1 | · | · | **25** |
 | [R-25](#r-25) | Architecture | · | · | · | · | · | · | 5 | **5** |
@@ -79,7 +79,15 @@ Shared kernel; enforced by `shared/money.py: Money._same_currency`.
 Policy; enforced by `policy/domain.py: Policy.__post_init__`.
 
 - `tests/unit/test_policy_and_payout.py::TestPolicy::test_invalid_policies_cannot_exist`
+- `tests/unit/test_policy_validity.py::test_a_changed_policy_is_a_new_policy_and_is_validated_again`
+- `tests/unit/test_policy_validity.py::test_cancel_is_still_the_way_to_cancel`
+- `tests/unit/test_policy_validity.py::test_editing_the_dict_passed_in_does_not_change_the_policy`
+- `tests/unit/test_policy_validity.py::test_fields_cannot_be_reassigned`
+- `tests/unit/test_policy_validity.py::test_invalid_edges_are_refused_and_named`
+- `tests/unit/test_policy_validity.py::test_limits_cannot_be_changed_in_place`
+- `tests/unit/test_policy_validity.py::test_valid_edges_are_accepted`
 - `tests/unit/test_rule_messages.py::test_rule_message`
+- `tests/property/test_policy_and_payout_properties.py::test_a_policy_exists_exactly_when_it_is_valid`
 
 ### R-04
 
@@ -319,7 +327,15 @@ Payout; enforced by `payout/application.py: PayoutService.on_message`.
 
 Payout; enforced by `payout/domain.py: Payout`.
 
+- `tests/unit/test_payout_rules.py::test_a_message_that_slips_past_the_schema_with_no_amount_pays_nothing`
+- `tests/unit/test_payout_rules.py::test_a_new_payout_is_scheduled_and_sending_marks_it_sent`
+- `tests/unit/test_payout_rules.py::test_a_payout_cannot_be_edited_around_its_rules`
+- `tests/unit/test_payout_rules.py::test_a_refused_second_send_leaves_it_sent`
+- `tests/unit/test_payout_rules.py::test_any_positive_amount_is_accepted`
+- `tests/unit/test_payout_rules.py::test_zero_and_negative_amounts_are_refused`
 - `tests/unit/test_policy_and_payout.py::TestPayout::test_payout_cannot_be_sent_twice_or_be_zero`
+- `tests/property/test_policy_and_payout_properties.py::test_a_payout_exists_exactly_when_its_amount_is_positive`
+- `tests/property/test_policy_and_payout_properties.py::test_however_often_it_is_asked_a_payout_is_sent_once`
 
 ### R-23
 

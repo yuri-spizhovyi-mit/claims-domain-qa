@@ -92,7 +92,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
    <p class="lead">A hands-on course built on <b>claims-domain-qa</b>, a small insurance-claims system with three bounded contexts. Each lesson covers one technique: why it matters, the real code, a command to run, and an exercise to do yourself.</p>
    <div class="facts">
     <div><b>18</b>lessons</div>
-    <div><b>257</b>tests, all passing</div>
+    <div><b>293</b>tests, all passing</div>
     <div><b>4 / 4</b>architecture rules kept</div>
     <div><b>100%</b>mutants killed, up from 70%</div>
    </div>
@@ -130,7 +130,7 @@ footer{background:var(--co);color:#fff}footer p{max-width:70ch}footer code{backg
   <div class="cols">
    <div>
     <h3>Why it matters</h3><p>A test you cannot run is an opinion. Setting up once, the same way CI does, means every result in the later lessons is one you saw yourself.</p>
-    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>257 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
+    <h3>Step by step</h3><ol class="steps"><li>Create an empty repository named <b>claims-domain-qa</b> on GitHub. Leave README, .gitignore and licence unticked: the project already has them, and a non-empty repository makes the first push fail.</li><li>Connect your local copy to it: <code>git remote add origin</code> tells git where “origin” lives.</li><li>Push the first commit: <code>git push -u origin main</code>. The <code>-u</code> makes <code>main</code> track <code>origin/main</code>, so later you just type <code>git push</code>.</li><li>Make a virtual environment so the tools of this project never mix with another’s.</li><li>Install the project in editable mode with its test extras. Editable (<code>-e</code>) means a change in <code>src/</code> is picked up without reinstalling.</li><li>Run everything once. You should see <b>293 passed</b>. That is your baseline: from now on, every red test is something you changed.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>terminal</span><button type="button" class="copy">Copy</button></figcaption><pre><code>git remote add origin https://github.com/&lt;you&gt;/claims-domain-qa.git
 git push -u origin main
@@ -138,7 +138,7 @@ git push -u origin main
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e &quot;.[test]&quot;
-pytest -q                        # 257 passed</code></pre></figure>
+pytest -q                        # 293 passed</code></pre></figure>
     <div class="run"><b>Run it</b><code>pytest -q</code></div>
     <div class="ex"><b>Your turn</b><p>Open <code>pyproject.toml</code> and find the <code>[project.optional-dependencies]</code> table. Name the tool behind each line, and the lesson you expect to use it in.</p></div>
    </div>
@@ -209,7 +209,7 @@ def test_rounds_to_cents_half_even():
   <div class="cols">
    <div>
     <h3>Why it matters</h3><p>An aggregate guards its business rules. Its observable output is the events it records: <code>ClaimFiled</code>, <code>ClaimApproved</code>, and so on. Tests that assert on events survive refactoring of the internals, and read like the business: “given an approved claim, when payment is confirmed, then ClaimPaid”.</p>
-    <h3>Step by step</h3><ol class="steps"><li><b>Given</b>: build a claim in the state you need with a <b>test data builder</b>. The builder only calls public methods (<code>file → start_review → assess</code>). It never sets <code>status</code> directly, so every claim a test sees is one the real code could produce.</li><li>The builder calls <code>pull_events()</code> once the set-up is done, so the history doesn’t leak into the assertion.</li><li><b>When</b>: send one command.</li><li><b>Then</b>: assert the exact list of events, or that the command was refused <i>and nothing changed</i>.</li><li>Name only what matters to the test: <code>a_claim().claiming(5000).in_state(UNDER_REVIEW)</code>. Everything else has a valid default.</li></ol>
+    <h3>Step by step</h3><ol class="steps"><li><b>Given</b>: build a claim in the state you need with a <b>test data builder</b>. The builder only calls public methods (<code>file → start_review → assess</code>). It never sets <code>status</code> directly, so every claim a test sees is one the real code could produce.</li><li>The builder calls <code>pull_events()</code> once the set-up is done, so the history doesn’t leak into the assertion.</li><li><b>When</b>: send one command.</li><li><b>Then</b>: assert the exact list of events, or that the command was refused <i>and nothing changed</i>.</li><li>Name only what matters to the test: <code>a_claim().claiming(5000).in_state(UNDER_REVIEW)</code>. Everything else has a valid default.</li><li><b>Test the rule for the object’s whole life, not only its constructor.</b> Policy and Payout checked their rules when built, and every test passed. A probe then showed a policy whose limits changed when the caller edited the dict it had passed in, and a sent payout that could have its status reset and be <i>sent again</i>. Both are now frozen, with <code>cancel</code> and <code>send</code> as the only ways to change status (finding F-13). Tests try each way round: editing the dict, reassigning each field, sending a hundred times.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>tests/builders.py</span><button type="button" class="copy">Copy</button></figcaption><pre><code>def build(self) -&gt; Claim:
     &quot;&quot;&quot;Reach the target state through the public API, never by setting fields.&quot;&quot;&quot;
@@ -638,7 +638,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
   <p class="point">Run architecture rules and the full suite on each pull request, and the slow checks every night.</p>
   <div class="cols">
    <div>
-    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 257 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
+    <h3>Why it matters</h3><p>Tests only protect what they run on. Split by cost: the 293 tests take about 2 seconds, so they gate every pull request. Deep property runs and mutation testing take minutes, so they run nightly and publish a score.</p>
     <h3>Step by step</h3><ol class="steps"><li><b>tests</b> job, on Python 3.11 and 3.13: <code>lint-imports</code>, then <code>pytest</code> with coverage and a JUnit report.</li><li><code>HYPOTHESIS_PROFILE=ci</code>: derandomised, so the same commit always gets the same verdict.</li><li><b>nightly</b> job: <code>HYPOTHESIS_PROFILE=nightly</code> (5 000 examples per property), then mutmut with fixed inputs. The score goes to the run summary, and the job fails if any mutant survives.</li><li><b>report</b> job, on <code>main</code> only: the 3.13 test run writes Allure results; the job fetches the trend history from the report already on GitHub Pages, adds failure categories, generates the HTML and deploys it. A fresh checkout never holds the history, so it has to come from the published site.</li><li>After you push, open the repository’s <b>Actions</b> tab and check that the first run is green, then open the Allure report from the README badge.</li></ol>
    </div>
    <div><figure class="code"><figcaption><span>.github/workflows/ci.yml</span><button type="button" class="copy">Copy</button></figcaption><pre><code>jobs:
@@ -662,7 +662,7 @@ mutmut show &quot;claims_qa.claims.domain.xǁClaimǁassess__mutmut_29&quot;
 <footer class="band">
  <div class="wrap">
   <h2>Where to go next</h2>
-  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4, 10 and 16 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 663 mutants are still killed: lesson 16 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
+  <p>Work through the exercises in order: each leaves the suite stronger, and lessons 4, 10 and 16 change real code. When you finish, re-run <code>mutmut run</code> and confirm all 694 mutants are still killed: lesson 16 tells how the score went from 70% to 100% (<code>docs/findings.md</code>, F-05 and F-06).</p>
   <p>This page is generated from <code>tools/build_course.py</code>. Edit a lesson there and run <code>python tools/build_course.py</code> to rebuild it.</p>
  </div>
 </footer>

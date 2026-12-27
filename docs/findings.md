@@ -276,3 +276,46 @@ was read under the lease (now tested). Three were equivalent and are marked.
 
 **Result.** 257 tests; mutation 663 of 663 killed; rule R-24 now includes "with several relays
 running".
+
+## F-13: Two rules held only at construction (2026-12-27)
+
+**Starting point.** The traceability matrix (F-11) showed R-22 (a payout is positive and sent once)
+proved by one unit test, and R-03 (a valid policy) by two.
+
+**Probe before adding tests.** The checks run when a policy or payout is built were right, but
+nothing kept them true afterwards:
+
+| Way round the rule | Before |
+|---|---|
+| The caller edits the limits dict it passed in | the policy's fire limit became -5.00 CAD |
+| `policy.limits[...] = ...`, `policy.deductible = -1`, an end date before the start | allowed |
+| Reset a sent payout's status and call `send()` again | **sent twice** (R-22 broken) |
+| `payout.amount = 0` | allowed |
+
+The first needs no misuse at all: a tool reusing one dict as a template for several policies would
+silently change all of them. The acceptance tests themselves edited a policy after building it,
+bypassing validation.
+
+**Fix.** `Policy` and `Payout` are frozen dataclasses. A policy keeps a read-only copy of its
+limits. `cancel` and `send` are the only state changes. Any other change means building a new
+object with `dataclasses.replace`, which is validated again; the acceptance step now does that.
+
+**Tests** (12 of them failed on the old code, all for the reasons above):
+- R-03: accepted edges (one-day policy, zero deductible, one-cent limit, a USD policy); refused
+  edges with their exact message (a cent below zero, a bad limit after a good one, a second limit
+  in another currency); the dict, each field and the limits mapping can't be changed; a replaced
+  policy is validated again.
+- R-22: one cent to a million accepted; zero and minus a cent refused; status, amount and ids
+  can't be edited, and a sent payout stays sent; a message that breaks the schema with a zero or
+  negative amount pays nothing.
+- Property tests with an oracle: a policy or payout is built exactly when an independent
+  statement of its rule holds, for random dates, amounts, currencies and limits; a payout asked to
+  send up to 20 times sends once.
+
+**Result.** R-03 is proved by 10 tests (was 2), R-22 by 9 (was 1). 293 tests; mutation 694 of
+694 killed.
+
+**Open questions for the business, not changed here.** The code accepts both of these, and a
+claims handler should decide whether it should:
+- a policy with **no limits** (it covers nothing);
+- a deductible **at or above every limit** (no claim could ever be paid).

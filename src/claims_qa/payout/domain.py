@@ -17,8 +17,11 @@ class PayoutError(ValueError):
     pass
 
 
-@dataclass
+@dataclass(frozen=True)
 class Payout:
+    """Fields can't be reassigned, so `send` is the only way to change status: resetting it used
+    to let a sent payout be sent again (finding F-13)."""
+
     payout_id: str
     claim_id: str
     amount: Money
@@ -31,5 +34,5 @@ class Payout:
     def send(self) -> str:
         if self.status is PayoutStatus.SENT:
             raise PayoutError("payout already sent")
-        self.status = PayoutStatus.SENT
+        object.__setattr__(self, "status", PayoutStatus.SENT)
         return f"PAY-{self.payout_id}"

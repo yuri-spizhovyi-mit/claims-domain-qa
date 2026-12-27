@@ -53,10 +53,10 @@ The full strategy is in [docs/test-strategy.md](docs/test-strategy.md). An 18-le
 
 ## Results
 
-- **257 tests, all passing** in about 8 s, 7 of them racing real processes on one SQLite file.
+- **293 tests, all passing** in about 8 s, 7 of them racing real processes on one SQLite file.
 - **25 of 25 rules traced to tests**, at up to five levels each ([matrix](docs/traceability.md), [F-11](docs/findings.md)).
 - **4 of 4 architecture contracts kept.** Each was proven to fail on an injected violation ([F-02](docs/findings.md)).
-- **Mutation score 100%** over the domain, application service and adapters: 663 of 663 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07, F-09, F-10, F-12](docs/findings.md)).
+- **Mutation score 100%** over the domain, application service and adapters: 694 of 694 mutants killed. The domain alone started at 70%. The nightly job fails if one survives ([F-01, F-05, F-06, F-07, F-09, F-10, F-12, F-13](docs/findings.md)).
 
 ## Live test report
 
