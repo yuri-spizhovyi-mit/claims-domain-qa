@@ -63,8 +63,10 @@ if allure is not None:
         if layer:
             allure.dynamic.parent_suite(layer)
             allure.dynamic.label("layer", layer)
-        for rid in rules_of(request.node):  # the Behaviors tab: context > rule > tests
+        # The Behaviors tab: one group per rule. Only `feature` is set: with feature AND story,
+        # Allure files every story under every feature of a test, so a test proving rules in
+        # three contexts would list each rule under all three (finding F-11).
+        for rid in rules_of(request.node):
             rule = RULES.get(rid)
             if rule:
-                allure.dynamic.feature(rule["context"])
-                allure.dynamic.story(f"{rid} {rule['title']}")
+                allure.dynamic.feature(f"{rid} · {rule['context']}: {rule['title']}")

@@ -417,7 +417,7 @@ lesson(
         "<b>Generate the matrix.</b> <code>tools/traceability.py</code> collects the suite without running it (under a second) and writes <code>docs/traceability.md</code>: rules down the side, test levels across, then every test under its rule.",
         "<b>Check it in CI.</b> One test runs the tool with <code>--check</code>. It fails if a rule has no test, a mark names a rule that doesn’t exist, or the matrix file is out of date. All three were proven by breaking them on purpose.",
         "<b>Read it like a reviewer.</b> Look for rules proved at one level only, and rules with one test. Here, R-22 (a payout is positive and sent once) rests on a single unit test, and R-03 (a valid policy) on two.",
-        "<b>See it in the report.</b> The same marks label each test in Allure, so the Behaviors tab groups the suite by context, then rule.",
+        "<b>See it in the report.</b> The same marks label each test in Allure, so the Behaviors tab has one group per rule. (Labelling context <i>and</i> rule went wrong: Allure filed every rule of a multi-context test under every context.)",
     ],
     code=[("docs/rules.toml", """[[rule]]
 id = "R-10"

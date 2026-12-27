@@ -219,4 +219,8 @@ only above the unit level, which fits where those rules live.
 folder for a single file, so `docs/rules.toml` alone failed to copy. The whole `docs` folder is
 copied instead.
 
+**Second trap, seen in the live report.** Labelling each test with a context (`feature`) and a
+rule (`story`) made Allure show Claims with 13 rules and Payout with 10, because it files every
+story of a test under every feature of that test. Each rule is now its own top-level group.
+
 **Result.** 226 tests; 25 of 25 rules traced; mutation 623 of 623 killed.
